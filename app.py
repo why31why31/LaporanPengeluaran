@@ -424,15 +424,15 @@ def check_password():
         with col2:
             with st.container():
                 st.write("Silakan login untuk mengakses Sistem Laporan Pengeluaran.")
-                user_input = st.selectbox("Pilih Nama Anda:", list(USERS_CREDENTIALS.keys()))
+                user_input = st.selectbox("Pilih Nama Anda:", [""] + list(USERS_CREDENTIALS.keys()))
                 pwd_input = st.text_input("Masukkan Password Anda:", type="password")
                 if st.button("Masuk", use_container_width=True):
-                    if USERS_CREDENTIALS.get(user_input) == pwd_input:
+                    if user_input and USERS_CREDENTIALS.get(user_input) == pwd_input:
                         st.session_state.password_correct = True
                         st.session_state.user_nama = user_input
                         st.rerun()
                     else:
-                        st.error("Password Salah!")
+                        st.error("Password Salah atau User belum dipilih!")
         return False
     return True
 
@@ -452,147 +452,150 @@ if check_password():
             st.header("👨‍💼 Panel Monitoring Admin")
             st.write("Pantau rincian biaya, konfirmasi pembayaran bon tim, dan hitung pengeluaran mingguan.")
             
-            list_tim = [""} + ["Semua Teknisi"] + [nama for nama in USERS_CREDENTIALS.keys() if nama != "Admin"]
-            target_user = st.selectbox("🎯 Pilih Nama Teknisi/User:", list_tim)
+            list_tim = [""] + ["Semua Teknisi"] + [nama for nama in USERS_CREDENTIALS.keys() if nama != "Admin"]
+            target_user = st.selectbox("🎯 Pilih Nama Teknisi/User:", list_tim, index=0)
             st.divider()
 
-            st.write("📅 **Filter Tanggal Laporan**")
-            col_d1, col_d2 = st.columns(2)
-            tgl_mulai_admin = col_d1.date_input("Dari Tanggal", datetime.now() - timedelta(days=30), key="d1_admin")
-            tgl_akhir_admin = col_d2.date_input("Sampai Tanggal", datetime.now(), key="d2_admin")
-
-            st.write("🔍 **Filter Tambahan (Opsional)**")
-            col_f1, col_f2, col_f3 = st.columns(3)
-            filter_cust_admin = col_f1.selectbox("Pilih Customer", ["Semua Customer"] + CUSTOMER_LIST[:-1], key="f_cust_admin")
-            filter_mesin_admin = col_f2.selectbox("Pilih Mesin", ["Semua Mesin"] + LIST_MESIN, key="f_mesin_admin")
-            filter_status_admin = col_f3.selectbox("Status Pembayaran", ["Semua Status", "Belum Lunas (Pending)", "Lunas / Dibayar"], key="f_status_admin")
-
-            target_list = [nama for nama in USERS_CREDENTIALS.keys() if nama != "Admin"] if target_user == "Semua Teknisi" else [target_user]
-            df_list = []
-            for tek in target_list:
-                df_tek = get_user_data(tek)
-                if not df_tek.empty:
-                    df_tek = df_tek.copy()
-                    df_tek['original_row_index'] = df_tek.index + 2
-                    df_tek['Teknisi'] = tek
-                    df_list.append(df_tek)
-
-            if df_list:
-                df_admin = pd.concat(df_list, ignore_index=True)
-                df_admin = df_admin.sort_values(by='Tanggal', ascending=False).reset_index(drop=True)
-                df_admin['Total_Angka'] = pd.to_numeric(df_admin['Total'].astype(str).str.replace(',', ''), errors='coerce').fillna(0.0)
-                
-                mask_admin = (df_admin['Tanggal'].dt.date >= tgl_mulai_admin) & (df_admin['Tanggal'].dt.date <= tgl_akhir_admin)
-                if filter_cust_admin != "Semua Customer":
-                    mask_admin = mask_admin & df_admin['Customer'].astype(str).str.lower().str.contains(filter_cust_admin.lower(), na=False)
-                if filter_mesin_admin != "Semua Mesin":
-                    mask_admin = mask_admin & df_admin['Keperluan'].astype(str).str.lower().str.contains(filter_mesin_admin.lower(), na=False)
-                
-                status_lower = df_admin['Status Bayar'].astype(str).str.lower()
-                is_lunas_series = status_lower.str.contains('dibayar') | status_lower.str.contains('lunas')
-                if filter_status_admin == "Belum Lunas (Pending)":
-                    mask_admin = mask_admin & (~is_lunas_series)
-                elif filter_status_admin == "Lunas / Dibayar":
-                    mask_admin = mask_admin & is_lunas_series
-
-                df_admin_filtered = df_admin.loc[mask_admin].copy()
-                
-                st.subheader(f"📋 Spreadsheet Laporan: {target_user}")
-                
-                if not df_admin_filtered.empty:
-                    st.caption("💡 Petunjuk: Baris berwarna **Kuning** adalah tugas **Lembur**. Centang 'Status Lunas' lalu klik tombol Simpan.")
-                    
-                    df_sheet = df_admin_filtered.copy()
-                    df_sheet['Tanggal'] = df_sheet['Tanggal'].dt.strftime('%Y-%m-%d')
-                    
-                    cleaned_links = []
-                    for val in df_sheet['Link GDrive']:
-                        val_str = str(val)
-                        urls = re.findall(r'(https?://[^\s",]+)', val_str)
-                        if urls:
-                            cleaned_links.append(urls[0])
-                        else:
-                            cleaned_links.append(None)
-                            
-                    df_sheet['Link Dokumen'] = cleaned_links
-                    df_sheet['Status Lunas'] = df_sheet['Status Bayar'].astype(str).str.lower().apply(lambda s: ('dibayar' in s) or ('lunas' in s))
-                    
-                    kolom_tampil = ["Status Lunas", "Tanggal", "Teknisi", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total", "Link Dokumen", "Is_Lembur"]
-                    df_tampil = df_sheet[kolom_tampil]
-                    
-                    def warnai_baris(row):
-                        if row.get('Is_Lembur', False):
-                            return ['background-color: #fff2cc'] * len(row)
-                        return [''] * len(row)
-                        
-                    styled_df = df_tampil.style.apply(warnai_baris, axis=1)
-                    
-                    edited_df = st.data_editor(
-                        styled_df,
-                        use_container_width=True,
-                        hide_index=True,
-                        disabled=["Tanggal", "Teknisi", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total", "Link Dokumen"],
-                        column_config={
-                            "Link Dokumen": st.column_config.LinkColumn(
-                                "📄 Link Dokumen", 
-                                display_text="Buka Lampiran"
-                            ),
-                            "Is_Lembur": None 
-                        }
-                    )
-                    
-                    col_adm_b1, col_adm_b2, col_adm_b3 = st.columns(3)
-                    with col_adm_b1:
-                        if st.button("💾 Simpan Perubahan Pembayaran", use_container_width=True):
-                            perubahan_terjadi = False
-                            with st.spinner("Menyimpan status ke Google Sheets..."):
-                                for idx, row in edited_df.iterrows():
-                                    nilai_baru_checkbox = row['Status Lunas']
-                                    nilai_lama_checkbox = df_sheet.loc[idx, 'Status Lunas']
-                                    
-                                    if nilai_baru_checkbox != nilai_lama_checkbox:
-                                        original_row = int(df_admin_filtered.loc[idx, 'original_row_index'])
-                                        row_tek = str(df_admin_filtered.loc[idx, 'Teknisi'])
-                                        status_teks = "Sudah Dibayar Admin" if nilai_baru_checkbox else ""
-                                        update_payment_status(row_tek, original_row, status_teks)
-                                        perubahan_terjadi = True
-                                        
-                            if perubahan_terjadi:
-                                st.success("✅ Semua status pembayaran berhasil diperbarui!")
-                                st.rerun()
-                            else:
-                                st.info("⚠️ Tidak ada perubahan status pembayaran yang perlu disimpan.")
-
-                    with col_adm_b2:
-                        df_csv = df_sheet[["Tanggal", "Teknisi", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total"]].copy()
-                        df_csv["Status Pembayaran"] = edited_df["Status Lunas"].apply(lambda x: "Lunas / Dibayar" if x else "Pending")
-                        csv_bytes = df_csv.to_csv(index=False).encode("utf-8")
-                        st.download_button(
-                            "📥 Download Excel (CSV)",
-                            data=csv_bytes,
-                            file_name=f"Rekap_Finpac_{datetime.now().strftime('%Y%m%d')}.csv",
-                            mime="text/csv",
-                            use_container_width=True,
-                        )
-
-                    with col_adm_b3:
-                        rekap_pdf_bytes = generate_admin_rekap_pdf(df_sheet, tgl_mulai_admin, tgl_akhir_admin, target_user)
-                        st.download_button(
-                            "🖨️ Cetak PDF Rekap",
-                            data=rekap_pdf_bytes,
-                            file_name=f"Rekap_PDF_Finpac_{datetime.now().strftime('%Y%m%d')}.pdf",
-                            mime="application/pdf",
-                            use_container_width=True,
-                        )
-                            
-                    st.divider()
-                    total_terpilih = df_admin_filtered['Total_Angka'].sum()
-                    st.metric(label=f"📊 Total Pengeluaran (Tabel Terpilih)", value=f"Rp {total_terpilih:,.0f}")
-                
-                else:
-                    st.info("Tidak ada data laporan pada filter tersebut.")
+            if not target_user:
+                st.info("Silakan pilih nama teknisi terlebih dahulu.")
             else:
-                st.info(f"Belum ada riwayat data laporan yang masuk dari {target_user}.")
+                st.write("📅 **Filter Tanggal Laporan**")
+                col_d1, col_d2 = st.columns(2)
+                tgl_mulai_admin = col_d1.date_input("Dari Tanggal", datetime.now() - timedelta(days=30), key="d1_admin")
+                tgl_akhir_admin = col_d2.date_input("Sampai Tanggal", datetime.now(), key="d2_admin")
+
+                st.write("🔍 **Filter Tambahan (Opsional)**")
+                col_f1, col_f2, col_f3 = st.columns(3)
+                filter_cust_admin = col_f1.selectbox("Pilih Customer", ["Semua Customer"] + CUSTOMER_LIST[:-1], key="f_cust_admin")
+                filter_mesin_admin = col_f2.selectbox("Pilih Mesin", ["Semua Mesin"] + LIST_MESIN, key="f_mesin_admin")
+                filter_status_admin = col_f3.selectbox("Status Pembayaran", ["Semua Status", "Belum Lunas (Pending)", "Lunas / Dibayar"], key="f_status_admin")
+
+                target_list = [nama for nama in USERS_CREDENTIALS.keys() if nama != "Admin"] if target_user == "Semua Teknisi" else [target_user]
+                df_list = []
+                for tek in target_list:
+                    df_tek = get_user_data(tek)
+                    if not df_tek.empty:
+                        df_tek = df_tek.copy()
+                        df_tek['original_row_index'] = df_tek.index + 2
+                        df_tek['Teknisi'] = tek
+                        df_list.append(df_tek)
+
+                if df_list:
+                    df_admin = pd.concat(df_list, ignore_index=True)
+                    df_admin = df_admin.sort_values(by='Tanggal', ascending=False).reset_index(drop=True)
+                    df_admin['Total_Angka'] = pd.to_numeric(df_admin['Total'].astype(str).str.replace(',', ''), errors='coerce').fillna(0.0)
+                    
+                    mask_admin = (df_admin['Tanggal'].dt.date >= tgl_mulai_admin) & (df_admin['Tanggal'].dt.date <= tgl_akhir_admin)
+                    if filter_cust_admin != "Semua Customer":
+                        mask_admin = mask_admin & df_admin['Customer'].astype(str).str.lower().str.contains(filter_cust_admin.lower(), na=False)
+                    if filter_mesin_admin != "Semua Mesin":
+                        mask_admin = mask_admin & df_admin['Keperluan'].astype(str).str.lower().str.contains(filter_mesin_admin.lower(), na=False)
+                    
+                    status_lower = df_admin['Status Bayar'].astype(str).str.lower()
+                    is_lunas_series = status_lower.str.contains('dibayar') | status_lower.str.contains('lunas')
+                    if filter_status_admin == "Belum Lunas (Pending)":
+                        mask_admin = mask_admin & (~is_lunas_series)
+                    elif filter_status_admin == "Lunas / Dibayar":
+                        mask_admin = mask_admin & is_lunas_series
+
+                    df_admin_filtered = df_admin.loc[mask_admin].copy()
+                    
+                    st.subheader(f"📋 Spreadsheet Laporan: {target_user}")
+                    
+                    if not df_admin_filtered.empty:
+                        st.caption("💡 Petunjuk: Baris berwarna **Kuning** adalah tugas **Lembur**. Centang 'Status Lunas' lalu klik tombol Simpan.")
+                        
+                        df_sheet = df_admin_filtered.copy()
+                        df_sheet['Tanggal'] = df_sheet['Tanggal'].dt.strftime('%Y-%m-%d')
+                        
+                        cleaned_links = []
+                        for val in df_sheet['Link GDrive']:
+                            val_str = str(val)
+                            urls = re.findall(r'(https?://[^\s",]+)', val_str)
+                            if urls:
+                                cleaned_links.append(urls[0])
+                            else:
+                                cleaned_links.append(None)
+                                
+                        df_sheet['Link Dokumen'] = cleaned_links
+                        df_sheet['Status Lunas'] = df_sheet['Status Bayar'].astype(str).str.lower().apply(lambda s: ('dibayar' in s) or ('lunas' in s))
+                        
+                        kolom_tampil = ["Status Lunas", "Tanggal", "Teknisi", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total", "Link Dokumen", "Is_Lembur"]
+                        df_tampil = df_sheet[kolom_tampil]
+                        
+                        def warnai_baris(row):
+                            if row.get('Is_Lembur', False):
+                                return ['background-color: #fff2cc'] * len(row)
+                            return [''] * len(row)
+                            
+                        styled_df = df_tampil.style.apply(warnai_baris, axis=1)
+                        
+                        edited_df = st.data_editor(
+                            styled_df,
+                            use_container_width=True,
+                            hide_index=True,
+                            disabled=["Tanggal", "Teknisi", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total", "Link Dokumen"],
+                            column_config={
+                                "Link Dokumen": st.column_config.LinkColumn(
+                                    "📄 Link Dokumen", 
+                                    display_text="Buka Lampiran"
+                                ),
+                                "Is_Lembur": None 
+                            }
+                        )
+                        
+                        col_adm_b1, col_adm_b2, col_adm_b3 = st.columns(3)
+                        with col_adm_b1:
+                            if st.button("💾 Simpan Perubahan Pembayaran", use_container_width=True):
+                                perubahan_terjadi = False
+                                with st.spinner("Menyimpan status ke Google Sheets..."):
+                                    for idx, row in edited_df.iterrows():
+                                        nilai_baru_checkbox = row['Status Lunas']
+                                        nilai_lama_checkbox = df_sheet.loc[idx, 'Status Lunas']
+                                        
+                                        if nilai_baru_checkbox != nilai_lama_checkbox:
+                                            original_row = int(df_admin_filtered.loc[idx, 'original_row_index'])
+                                            row_tek = str(df_admin_filtered.loc[idx, 'Teknisi'])
+                                            status_teks = "Sudah Dibayar Admin" if nilai_baru_checkbox else ""
+                                            update_payment_status(row_tek, original_row, status_teks)
+                                            perubahan_terjadi = True
+                                            
+                                if perubahan_terjadi:
+                                    st.success("✅ Semua status pembayaran berhasil diperbarui!")
+                                    st.rerun()
+                                else:
+                                    st.info("⚠️ Tidak ada perubahan status pembayaran yang perlu disimpan.")
+
+                        with col_adm_b2:
+                            df_csv = df_sheet[["Tanggal", "Teknisi", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total"]].copy()
+                            df_csv["Status Pembayaran"] = edited_df["Status Lunas"].apply(lambda x: "Lunas / Dibayar" if x else "Pending")
+                            csv_bytes = df_csv.to_csv(index=False).encode("utf-8")
+                            st.download_button(
+                                "📥 Download Excel (CSV)",
+                                data=csv_bytes,
+                                file_name=f"Rekap_Finpac_{datetime.now().strftime('%Y%m%d')}.csv",
+                                mime="text/csv",
+                                use_container_width=True,
+                            )
+
+                        with col_adm_b3:
+                            rekap_pdf_bytes = generate_admin_rekap_pdf(df_sheet, tgl_mulai_admin, tgl_akhir_admin, target_user)
+                            st.download_button(
+                                "🖨️ Cetak PDF Rekap",
+                                data=rekap_pdf_bytes,
+                                file_name=f"Rekap_PDF_Finpac_{datetime.now().strftime('%Y%m%d')}.pdf",
+                                mime="application/pdf",
+                                use_container_width=True,
+                            )
+                                
+                        st.divider()
+                        total_terpilih = df_admin_filtered['Total_Angka'].sum()
+                        st.metric(label=f"📊 Total Pengeluaran (Tabel Terpilih)", value=f"Rp {total_terpilih:,.0f}")
+                    
+                    else:
+                        st.info("Tidak ada data laporan pada filter tersebut.")
+                else:
+                    st.info(f"Belum ada riwayat data laporan yang masuk dari {target_user}.")
                 
     else:
         tabs = st.tabs(["📝 Input Laporan", "📊 Riwayat & Rincian"])
@@ -650,18 +653,19 @@ if check_password():
             lebar_nota = st.sidebar.slider("Lebar Nota (mm)", 50, 190, 90)
             kop_exist = os.path.exists(KOP_FILE_PATH)
 
+            customer_options = [""] + CUSTOMER_LIST
             saved_cust = d.get('customer', '')
             if saved_cust and saved_cust in CUSTOMER_LIST[:-1]:
-                default_cust_idx = CUSTOMER_LIST.index(saved_cust)
+                default_cust_idx = customer_options.index(saved_cust)
                 manual_default_val = ""
             elif saved_cust:
-                default_cust_idx = CUSTOMER_LIST.index("Other (Type manually)")
+                default_cust_idx = customer_options.index("Other (Type manually)")
                 manual_default_val = saved_cust
             else:
                 default_cust_idx = 0
                 manual_default_val = ""
 
-            selected_cust_dropdown = st.selectbox("Nama Customer / Perusahaan:", CUSTOMER_LIST, index=default_cust_idx)
+            selected_cust_dropdown = st.selectbox("Nama Customer / Perusahaan:", customer_options, index=default_cust_idx)
             if selected_cust_dropdown == "Other (Type manually)":
                 customer = st.text_input("Ketik Nama Customer secara manual:", value=manual_default_val)
             else:
@@ -682,11 +686,12 @@ if check_password():
                         tgl_default = datetime.now()
                 tgl_input = c_id2.date_input("Tanggal Tugas", tgl_default)
                 
-                idx_mesin = LIST_MESIN.index(d.get('mesin')) if d.get('mesin') in LIST_MESIN else 0
-                mesin = st.selectbox("Pilih Mesin:", LIST_MESIN, index=idx_mesin)
+                mesin_options = [""] + LIST_MESIN
+                idx_mesin = mesin_options.index(d.get('mesin')) if d.get('mesin') in mesin_options else 0
+                mesin = st.selectbox("Pilih Mesin:", mesin_options, index=idx_mesin)
                 
                 detail = st.text_area("Detail Pekerjaan:", value=d.get('detail', ''))
-                keperluan = f"[{mesin}] {detail}"
+                keperluan = f"[{mesin}] {detail}" if mesin else detail
                 
                 bensin = toll = parkir = makan_teknisi = uang_makan = hotel = lain_lain = 0
                 ket_lain_lain = ""
