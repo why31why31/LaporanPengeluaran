@@ -602,6 +602,9 @@ if check_password():
 
         # --- TAB 1: INPUT LAPORAN ---
         with tabs[0]:
+            if st.session_state.get("save_success_msg"):
+                st.success(st.session_state.pop("save_success_msg"))
+
             if "draft_list" not in st.session_state:
                 st.session_state.draft_list = []
                 if 'saved_draft' in st.session_state and st.session_state.saved_draft:
@@ -789,51 +792,42 @@ if check_password():
 
                             unique_id = uuid.uuid4().hex
                             temp_n = []; nota_pdfs = []
-                            preview_attachments = []
                             
                             if bukti_files:
                                 pdf.add_page(); pdf.set_font("Arial", "B", 12); pdf.cell(0, 10, "LAMPIRAN NOTA:", ln=True); pdf.ln(5)
                                 for i, f in enumerate(bukti_files):
-                                    file_bytes = f.read()
                                     f.seek(0)
                                     if f.type == "application/pdf": 
                                         nota_pdfs.append(f)
-                                        pdf_imgs = pdf_bytes_to_images(file_bytes)
-                                        for idx_p, img_p in enumerate(pdf_imgs):
-                                            preview_attachments.append((f"Nota PDF #{i+1} (Hal. {idx_p+1})", img_p))
                                     else:
                                         img = Image.open(f).convert("RGB")
-                                        preview_attachments.append((f"Nota Gambar #{i+1}", img))
                                         t_n = f"temp_nota_{unique_id}_{i}.jpg"
                                         img.save(t_n, "JPEG")
                                         temp_n.append(t_n)
                                         pdf.image(t_n, x=10, w=lebar_nota); pdf.ln(10)
-
-                            if report_file:
-                                rep_bytes = report_file.read()
-                                report_file.seek(0)
-                                rep_imgs = pdf_bytes_to_images(rep_bytes)
-                                for idx_r, img_r in enumerate(rep_imgs):
-                                    preview_attachments.append((f"Service Report PDF (Hal. {idx_r+1})", img_r))
 
                             main_out = f"temp_render_{unique_id}.pdf"
                             pdf.output(main_out)
                             
                             merger = PdfWriter()
                             merger.append(main_out)
-                            for n_pdf in nota_pdfs: merger.append(io.BytesIO(n_pdf.read()))
-                            if report_file: merger.append(io.BytesIO(report_file.read()))
+                            for n_pdf in nota_pdfs:
+                                n_pdf.seek(0)
+                                merger.append(io.BytesIO(n_pdf.read()))
+                            if report_file:
+                                report_file.seek(0)
+                                merger.append(io.BytesIO(report_file.read()))
                             
                             f_buf = io.BytesIO(); merger.write(f_buf); f_buf.seek(0)
+                            merged_bytes = f_buf.getvalue()
+                            rendered_pages = pdf_bytes_to_images(merged_bytes)
                             
-                            st.session_state.preview_pdf_bytes = f_buf.getvalue()
-                            st.session_state.preview_attachments = preview_attachments
+                            st.session_state.preview_pages = rendered_pages
                             st.session_state.preview_data = {
                                 "customer": customer, "tgl_iso": tgl_iso, "tgl_cetak": tgl_cetak, "nama_teknisi": nama_teknisi,
                                 "keperluan": keperluan, "dict_biaya": dict_biaya, "bensin": bensin, "toll": toll, "parkir": parkir,
                                 "makan_teknisi": makan_teknisi, "uang_makan": uang_makan, "hotel": hotel,
-                                "lain_lain": lain_lain, "ket_lain_lain": ket_lain_lain, "total": total, "is_lembur": is_lembur,
-                                "count_nota": len(bukti_files), "has_report": bool(report_file)
+                                "lain_lain": lain_lain, "ket_lain_lain": ket_lain_lain, "total": total, "is_lembur": is_lembur
                             }
                             
                             if os.path.exists(main_out): os.remove(main_out)
@@ -843,82 +837,64 @@ if check_password():
                         except Exception as e:
                             st.error(f"Gagal memproses Preview: {e}")
 
-            if 'preview_pdf_bytes' in st.session_state and st.session_state.preview_pdf_bytes:
+            if 'preview_data' in st.session_state and st.session_state.preview_data:
                 st.markdown("---")
-                st.subheader("📑 Visual Print Preview Laporan & Seluruh Lampiran PDF")
+                st.subheader("📑 Preview Laporan (Sama dengan Hasil PDF)")
                 
                 p = st.session_state.preview_data
+                rendered_pages = st.session_state.get("preview_pages", [])
                 
                 with st.container(border=True):
-                    if kop_exist:
-                        st.image(KOP_FILE_PATH, width=int(lebar_kop * 3))
-                    st.markdown(f"### **Customer: {p.get('customer', '')}**")
-                    st.write(f"**Pelaksana:** {p.get('nama_teknisi', '')} | **Tanggal:** {p.get('tgl_cetak', '')}")
-                    st.write(f"**Detail Pekerjaan:** {p.get('keperluan', '')}")
-                    st.divider()
-                    
-                    st.markdown("##### 💵 Rincian Pengeluaran Biaya:")
-                    df_preview_biaya = pd.DataFrame([
-                        {"Kategori Biaya": k, "Nominal": f"Rp {v:,.0f}"} 
-                        for k, v in p.get('dict_biaya', {}).items() if v > 0
-                    ])
-                    if not df_preview_biaya.empty:
-                        st.table(df_preview_biaya)
-
-                    if p.get('lain_lain', 0) > 0 and p.get('ket_lain_lain', '').strip():
-                        st.caption(f"📝 Keterangan Lain-lain: {p.get('ket_lain_lain')}")
-                    
-                    st.markdown(f"### **TOTAL PENGELUARAN: Rp {p.get('total', 0):,.0f}**")
-                    
-                    st.divider()
-                    
-                    if 'preview_attachments' in st.session_state and st.session_state.preview_attachments:
-                        for lbl, img_obj in st.session_state.preview_attachments:
-                            st.write(f"📎 **{lbl}**")
-                            st.image(img_obj, use_container_width=True)
-                            st.write("")
+                    if rendered_pages:
+                        for page_idx, page_img in enumerate(rendered_pages):
+                            st.caption(f"Halaman {page_idx + 1} dari {len(rendered_pages)}")
+                            st.image(page_img, use_container_width=True)
+                    else:
+                        if kop_exist:
+                            st.image(KOP_FILE_PATH, width=int(lebar_kop * 3))
+                        st.markdown(f"### **Customer: {p.get('customer', '')}**")
+                        st.write(f"**Pelaksana:** {p.get('nama_teknisi', '')} | **Tanggal:** {p.get('tgl_cetak', '')}")
+                        st.write(f"**Detail Pekerjaan:** {p.get('keperluan', '')}")
+                        st.divider()
+                        df_preview_biaya = pd.DataFrame([
+                            {"Kategori Biaya": k, "Nominal": f"Rp {v:,.0f}"} 
+                            for k, v in p.get('dict_biaya', {}).items() if v > 0
+                        ])
+                        if not df_preview_biaya.empty:
+                            st.table(df_preview_biaya)
+                        if p.get('lain_lain', 0) > 0 and p.get('ket_lain_lain', '').strip():
+                            st.caption(f"📝 Keterangan Lain-lain: {p.get('ket_lain_lain')}")
+                        st.markdown(f"### **TOTAL PENGELUARAN: Rp {p.get('total', 0):,.0f}**")
 
                 st.write("") 
                 col_conf1, col_conf2 = st.columns(2)
                 
                 if col_conf1.button("✅ Data Benar, Simpan ke Database", use_container_width=True):
                     with st.spinner("Mengunggah data..."):
-                        append_to_sheets(
+                        saved_ok = append_to_sheets(
                             p['nama_teknisi'], 
                             [p['tgl_iso'], p['customer'], p['nama_teknisi'], p['keperluan'], 
                              p['bensin'], p['toll'], p['parkir'], p['makan_teknisi'], 
                              p['uang_makan'], p['hotel'], p['lain_lain'], p['total'], "", ""], 
                             p['is_lembur']
                         )
-                        
-                        safe_cust = re.sub(r'[\\/:*?"<>| ]', '_', p['customer'])
-                        st.session_state.pdf_data = st.session_state.preview_pdf_bytes
-                        st.session_state.pdf_name = f"Laporan_{safe_cust}_{p['tgl_cetak'].replace('/', '-')}.pdf"
-                        st.session_state.last_customer = p['customer']
-                        st.session_state.pdf_ready = True
-                        
-                        if st.session_state.get('active_draft_id'):
-                            st.session_state.draft_list = [
-                                x for x in st.session_state.draft_list if x['draft_id'] != st.session_state['active_draft_id']
-                            ]
-                            st.session_state.pop('active_draft_id', None)
+                        if saved_ok:
+                            st.session_state.save_success_msg = f"✅ Data {p['customer']} Berhasil Disimpan ke Database!"
+                            if st.session_state.get('active_draft_id'):
+                                st.session_state.draft_list = [
+                                    x for x in st.session_state.draft_list if x['draft_id'] != st.session_state['active_draft_id']
+                                ]
+                                st.session_state.pop('active_draft_id', None)
 
-                        del st.session_state.preview_data
-                        del st.session_state.preview_pdf_bytes
-                        if 'preview_attachments' in st.session_state:
-                            del st.session_state.preview_attachments
-                        if 'saved_draft' in st.session_state:
-                            del st.session_state.saved_draft
-                        st.rerun()
+                            st.session_state.pop('preview_data', None)
+                            st.session_state.pop('preview_pages', None)
+                            st.session_state.pop('saved_draft', None)
+                            st.rerun()
 
                 if col_conf2.button("❌ Batal / Edit Kembali", use_container_width=True):
-                    del st.session_state.preview_data
-                    del st.session_state.preview_pdf_bytes
+                    st.session_state.pop('preview_data', None)
+                    st.session_state.pop('preview_pages', None)
                     st.rerun()
-
-            if 'pdf_ready' in st.session_state and st.session_state.pdf_ready:
-                st.success(f"✅ Data {st.session_state.last_customer} Berhasil Disimpan!")
-                st.download_button("📥 KLIK DI SINI UNTUK DOWNLOAD PDF LAPORAN", data=st.session_state.pdf_data, file_name=st.session_state.pdf_name, mime="application/pdf")
 
         # --- TAB 2: RIWAYAT MANDIRI (DENGAN FORM ANTI-MALLOC CRASH) ---
         with tabs[1]:
