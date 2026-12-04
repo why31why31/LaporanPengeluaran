@@ -165,6 +165,7 @@ def get_gcp_service(service_name, version):
     creds = service_account.Credentials.from_service_account_info(info)
     return build(service_name, version, credentials=creds)
 
+@st.cache_data(ttl=15)
 def get_users_credentials():
     creds_map = dict(USERS_CREDENTIALS)
     try:
@@ -230,9 +231,58 @@ def save_user_credential(nama_user, password_baru):
                 body={'values': [[nama_clean, pwd_clean]]}
             ).execute()
 
+        get_users_credentials.clear()
         return True, f"Credential untuk '{nama_clean}' berhasil disimpan."
     except Exception as e:
         return False, f"Gagal menyimpan user: {e}"
+
+def delete_user_credential(nama_user):
+    nama_clean = str(nama_user).strip()
+    if not nama_clean:
+        return False, "Pilih user yang ingin dihapus."
+    if nama_clean in ("Admin", "Asep Wahyu"):
+        return False, f"User '{nama_clean}' tidak dapat dihapus."
+    if nama_clean in USERS_CREDENTIALS:
+        return False, f"User bawaan '{nama_clean}' tidak bisa dihapus permanen dari sistem."
+    try:
+        service = get_gcp_service('sheets', 'v4')
+        spreadsheet = service.spreadsheets().get(spreadsheetId=SPREADSHEET_ID).execute()
+        sheet_id = next(
+            (s['properties']['sheetId'] for s in spreadsheet.get('sheets', []) if s.get('properties', {}).get('title') == USERS_SHEET_NAME),
+            None
+        )
+        if sheet_id is None:
+            return False, "Sheet Users tidak ditemukan."
+
+        result = service.spreadsheets().values().get(
+            spreadsheetId=SPREADSHEET_ID,
+            range=f"'{USERS_SHEET_NAME}'!A:B"
+        ).execute()
+        rows = result.get('values', [])
+        row_to_delete = None
+        for idx, r in enumerate(rows[1:], start=1):
+            if r and str(r[0]).strip().lower() == nama_clean.lower():
+                row_to_delete = idx
+                break
+
+        if row_to_delete is None:
+            return False, f"User '{nama_clean}' tidak ditemukan di sheet Users."
+
+        request = {
+            'deleteDimension': {
+                'range': {
+                    'sheetId': sheet_id,
+                    'dimension': 'ROWS',
+                    'startIndex': row_to_delete,
+                    'endIndex': row_to_delete + 1
+                }
+            }
+        }
+        service.spreadsheets().batchUpdate(spreadsheetId=SPREADSHEET_ID, body={'requests': [request]}).execute()
+        get_users_credentials.clear()
+        return True, f"User '{nama_clean}' berhasil dihapus."
+    except Exception as e:
+        return False, f"Gagal menghapus user: {e}"
 
 def append_to_sheets(nama_user, data, is_lembur=False):
     for attempt in range(3):
@@ -489,6 +539,7 @@ def check_password():
         st.session_state.password_correct = False
         st.session_state.user_nama = ""
     if not st.session_state.password_correct:
+        get_users_credentials.clear()
         creds_map = get_users_credentials()
         st.markdown("<h1 style='text-align: center; color: #1f3a93;'>🔐 Akses Terkunci - PT. Finpac</h1>", unsafe_allow_html=True)
         col1, col2, col3 = st.columns([1, 2, 1])
@@ -1072,7 +1123,7 @@ if check_password():
         if is_asep:
             with tabs[2]:
                 st.header("👥 Manajemen User & Password")
-                st.write("Tambah user teknisi baru atau ubah password user yang sudah terdaftar.")
+                st.write("Tambah user teknisi baru, ubah password, atau hapus user tambahan.")
 
                 col_u_add, col_u_edit = st.columns(2)
 
@@ -1122,6 +1173,22 @@ if check_password():
                                     st.rerun()
                                 else:
                                     st.error(msg)
+
+                st.divider()
+                st.subheader("🗑️ Hapus User Tambahan")
+                deletable_users = [u for u in creds_map.keys() if u not in USERS_CREDENTIALS]
+                if deletable_users:
+                    col_del_u, col_del_b = st.columns([3, 1])
+                    user_to_delete = col_del_u.selectbox("Pilih User untuk Dihapus", deletable_users, key="del_user_select")
+                    if col_del_b.button("🗑️ Hapus User", use_container_width=True):
+                        ok, msg = delete_user_credential(user_to_delete)
+                        if ok:
+                            st.success(msg)
+                            st.rerun()
+                        else:
+                            st.error(msg)
+                else:
+                    st.caption("Tidak ada user tambahan yang dapat dihapus.")
 
                 st.divider()
                 st.subheader("📋 Daftar User Terdaftar")
