@@ -31,6 +31,21 @@ def get_bg_encoded(bg_file):
 
 def set_background():
     bg_file = "bg_finpac.jpg"
+    compact_css = """
+        [data-testid="stVerticalBlock"] {
+            gap: 0.45rem !important;
+        }
+        [data-testid="stHorizontalBlock"] {
+            gap: 0.6rem !important;
+        }
+        .stSelectbox, .stDateInput, .stNumberInput, .stTextInput, .stTextArea, .stMultiSelect {
+            margin-bottom: 0.15rem !important;
+        }
+        hr {
+            margin-top: 0.5rem !important;
+            margin-bottom: 0.5rem !important;
+        }
+    """
     if os.path.exists(bg_file):
         encoded_string = get_bg_encoded(bg_file)
         st.markdown(
@@ -42,19 +57,21 @@ def set_background():
                 background-position: center;
                 background-attachment: fixed;
             }}
-            .stForm {{ background-color: rgba(255, 255, 255, 0.95); border-radius: 10px; padding: 20px; }}
+            .stForm {{ background-color: rgba(255, 255, 255, 0.95); border-radius: 10px; padding: 16px; }}
+            {compact_css}
             </style>
             """,
             unsafe_allow_html=True
         )
     else:
         st.markdown(
-            """
+            f"""
             <style>
-            .stApp {
+            .stApp {{
                 background: linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%);
-            }
-            .stForm { background-color: rgba(255, 255, 255, 0.9); border-radius: 10px; padding: 20px; }
+            }}
+            .stForm {{ background-color: rgba(255, 255, 255, 0.9); border-radius: 10px; padding: 16px; }}
+            {compact_css}
             </style>
             """,
             unsafe_allow_html=True
@@ -68,7 +85,6 @@ def pdf_bytes_to_images(pdf_bytes):
     if not HAS_PDFIUM:
         return images
     try:
-        # Menggunakan 'with' untuk memastikan memori C-level selalu dibersihkan
         with pdfium.PdfDocument(pdf_bytes) as pdf_doc:
             for page in pdf_doc:
                 image = page.render(scale=2.0).to_pil()
@@ -585,7 +601,6 @@ if check_password():
         with tabs[0]:
             if "draft_list" not in st.session_state:
                 st.session_state.draft_list = []
-                # Migrasi otomatis jika sebelumnya ada saved_draft tunggal
                 if 'saved_draft' in st.session_state and st.session_state.saved_draft:
                     old_d = dict(st.session_state.saved_draft)
                     old_d["draft_id"] = uuid.uuid4().hex
@@ -635,7 +650,6 @@ if check_password():
             lebar_nota = st.sidebar.slider("Lebar Nota (mm)", 50, 190, 90)
             kop_exist = os.path.exists(KOP_FILE_PATH)
 
-            # Pilihan Customer di luar form agar input manual langsung muncul/hilang secara dinamis
             saved_cust = d.get('customer', '')
             if saved_cust and saved_cust in CUSTOMER_LIST[:-1]:
                 default_cust_idx = CUSTOMER_LIST.index(saved_cust)
@@ -965,7 +979,6 @@ if check_password():
                             
                             st.divider()
                             
-                            # FORM KHUSUS UNTUK UPDATE LINK GDrive (Anti Memory Crash)
                             if not is_paid_row:
                                 with st.form(key=f"form_link_update_{i}"):
                                     st.write("🔗 **Update Link GDrive (Label otomatis rapi):**")
