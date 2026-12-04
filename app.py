@@ -452,7 +452,7 @@ if check_password():
             st.header("👨‍💼 Panel Monitoring Admin")
             st.write("Pantau rincian biaya, konfirmasi pembayaran bon tim, dan hitung pengeluaran mingguan.")
             
-            list_tim = ["Semua Teknisi"] + [nama for nama in USERS_CREDENTIALS.keys() if nama != "Admin"]
+            list_tim = [""} + ["Semua Teknisi"] + [nama for nama in USERS_CREDENTIALS.keys() if nama != "Admin"]
             target_user = st.selectbox("🎯 Pilih Nama Teknisi/User:", list_tim)
             st.divider()
 
