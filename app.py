@@ -155,6 +155,7 @@ CUSTOMER_LIST = [
 LIST_MESIN = ["Kilian", "Romaco", "Macofar", "Siebler", "MG2", "Frewitt", "Truking", "FrymaKoruma", "Stephan", "Lainnya"]
 
 SPREADSHEET_ID = "1IX6TAhHaf1rwJyQKY9MkMXaN1zVye24TyVgmma8YIU8"
+USERS_SHEET_NAME = "Users"
 KOP_FILE_PATH = "kop_tetap.jpg"
 
 # --- 2. FUNGSI GOOGLE SHEETS ---
@@ -163,6 +164,75 @@ def get_gcp_service(service_name, version):
     info = dict(st.secrets["gcp_service_account"])
     creds = service_account.Credentials.from_service_account_info(info)
     return build(service_name, version, credentials=creds)
+
+def get_users_credentials():
+    creds_map = dict(USERS_CREDENTIALS)
+    try:
+        service = get_gcp_service('sheets', 'v4')
+        result = service.spreadsheets().values().get(
+            spreadsheetId=SPREADSHEET_ID,
+            range=f"'{USERS_SHEET_NAME}'!A:B"
+        ).execute()
+        rows = result.get('values', [])
+        for r in rows[1:]:
+            if len(r) >= 2 and str(r[0]).strip() and str(r[1]).strip():
+                creds_map[str(r[0]).strip()] = str(r[1]).strip()
+    except Exception:
+        pass
+    return creds_map
+
+def save_user_credential(nama_user, password_baru):
+    nama_clean = str(nama_user).strip()
+    pwd_clean = str(password_baru).strip()
+    if not nama_clean or not pwd_clean:
+        return False, "Nama user dan password wajib diisi."
+    try:
+        service = get_gcp_service('sheets', 'v4')
+        spreadsheet = service.spreadsheets().get(spreadsheetId=SPREADSHEET_ID).execute()
+        sheet_names = [s.get('properties', {}).get('title') for s in spreadsheet.get('sheets', [])]
+
+        if USERS_SHEET_NAME not in sheet_names:
+            service.spreadsheets().batchUpdate(
+                spreadsheetId=SPREADSHEET_ID,
+                body={'requests': [{'addSheet': {'properties': {'title': USERS_SHEET_NAME}}}]}
+            ).execute()
+            service.spreadsheets().values().update(
+                spreadsheetId=SPREADSHEET_ID,
+                range=f"'{USERS_SHEET_NAME}'!A1",
+                valueInputOption="USER_ENTERED",
+                body={'values': [["Nama", "Password"]]}
+            ).execute()
+
+        result = service.spreadsheets().values().get(
+            spreadsheetId=SPREADSHEET_ID,
+            range=f"'{USERS_SHEET_NAME}'!A:B"
+        ).execute()
+        rows = result.get('values', [])
+        target_row = None
+        for idx, r in enumerate(rows[1:], start=2):
+            if r and str(r[0]).strip().lower() == nama_clean.lower():
+                target_row = idx
+                break
+
+        if target_row:
+            service.spreadsheets().values().update(
+                spreadsheetId=SPREADSHEET_ID,
+                range=f"'{USERS_SHEET_NAME}'!A{target_row}:B{target_row}",
+                valueInputOption="USER_ENTERED",
+                body={'values': [[nama_clean, pwd_clean]]}
+            ).execute()
+        else:
+            service.spreadsheets().values().append(
+                spreadsheetId=SPREADSHEET_ID,
+                range=f"'{USERS_SHEET_NAME}'!A1",
+                valueInputOption="USER_ENTERED",
+                insertDataOption="INSERT_ROWS",
+                body={'values': [[nama_clean, pwd_clean]]}
+            ).execute()
+
+        return True, f"Credential untuk '{nama_clean}' berhasil disimpan."
+    except Exception as e:
+        return False, f"Gagal menyimpan user: {e}"
 
 def append_to_sheets(nama_user, data, is_lembur=False):
     for attempt in range(3):
@@ -419,15 +489,16 @@ def check_password():
         st.session_state.password_correct = False
         st.session_state.user_nama = ""
     if not st.session_state.password_correct:
+        creds_map = get_users_credentials()
         st.markdown("<h1 style='text-align: center; color: #1f3a93;'>🔐 Akses Terkunci - PT. Finpac</h1>", unsafe_allow_html=True)
         col1, col2, col3 = st.columns([1, 2, 1])
         with col2:
             with st.container():
                 st.write("Silakan login untuk mengakses Sistem Laporan Pengeluaran.")
-                user_input = st.selectbox("Pilih Nama Anda:", [""] + list(USERS_CREDENTIALS.keys()))
+                user_input = st.selectbox("Pilih Nama Anda:", [""] + list(creds_map.keys()))
                 pwd_input = st.text_input("Masukkan Password Anda:", type="password")
                 if st.button("Masuk", use_container_width=True):
-                    if user_input and USERS_CREDENTIALS.get(user_input) == pwd_input:
+                    if user_input and creds_map.get(user_input) == pwd_input:
                         st.session_state.password_correct = True
                         st.session_state.user_nama = user_input
                         st.rerun()
@@ -438,6 +509,7 @@ def check_password():
 
 # --- 4. APLIKASI UTAMA ---
 if check_password():
+    creds_map = get_users_credentials()
     st.sidebar.header(f"Halo, {st.session_state.user_nama}")
     if st.sidebar.button("Log Out"):
         st.session_state.password_correct = False
@@ -446,13 +518,13 @@ if check_password():
     is_admin = st.session_state.user_nama == "Admin"
     
     if is_admin:
-        tabs = st.tabs(["👨‍💼 Tab Admin (Semua Tim)"])
+        tabs = st.tabs(["👨‍💼 Tab Admin (Semua Tim)", "👥 Kelola User & Password"])
         
         with tabs[0]:
             st.header("👨‍💼 Panel Monitoring Admin")
             st.write("Pantau rincian biaya, konfirmasi pembayaran bon tim, dan hitung pengeluaran mingguan.")
             
-            list_tim = [""] + ["Semua Teknisi"] + [nama for nama in USERS_CREDENTIALS.keys() if nama != "Admin"]
+            list_tim = [""] + ["Semua Teknisi"] + [nama for nama in creds_map.keys() if nama != "Admin"]
             target_user = st.selectbox("🎯 Pilih Nama Teknisi/User:", list_tim, index=0)
             st.divider()
 
@@ -470,7 +542,7 @@ if check_password():
                 filter_mesin_admin = col_f2.selectbox("Pilih Mesin", ["Semua Mesin"] + LIST_MESIN, key="f_mesin_admin")
                 filter_status_admin = col_f3.selectbox("Status Pembayaran", ["Semua Status", "Belum Lunas (Pending)", "Lunas / Dibayar"], key="f_status_admin")
 
-                target_list = [nama for nama in USERS_CREDENTIALS.keys() if nama != "Admin"] if target_user == "Semua Teknisi" else [target_user]
+                target_list = [nama for nama in creds_map.keys() if nama != "Admin"] if target_user == "Semua Teknisi" else [target_user]
                 df_list = []
                 for tek in target_list:
                     df_tek = get_user_data(tek)
@@ -596,7 +668,68 @@ if check_password():
                         st.info("Tidak ada data laporan pada filter tersebut.")
                 else:
                     st.info(f"Belum ada riwayat data laporan yang masuk dari {target_user}.")
-                
+
+        with tabs[1]:
+            st.header("👥 Manajemen User & Password")
+            st.write("Tambah user teknisi baru atau ubah password user yang sudah terdaftar.")
+
+            col_u_add, col_u_edit = st.columns(2)
+
+            with col_u_add:
+                with st.form("form_tambah_user"):
+                    st.subheader("➕ Tambah User Baru")
+                    new_user_name = st.text_input("Nama User Baru")
+                    new_user_pwd = st.text_input("Password Awal", type="password")
+                    new_user_pwd2 = st.text_input("Ulangi Password Awal", type="password")
+                    btn_add_user = st.form_submit_button("Simpan User Baru", use_container_width=True)
+
+                    if btn_add_user:
+                        if not new_user_name.strip():
+                            st.error("Nama user tidak boleh kosong.")
+                        elif not new_user_pwd:
+                            st.error("Password tidak boleh kosong.")
+                        elif new_user_pwd != new_user_pwd2:
+                            st.error("Konfirmasi password tidak sama.")
+                        elif new_user_name.strip() in creds_map:
+                            st.error("Nama user sudah terdaftar. Gunakan menu Edit Password.")
+                        else:
+                            ok, msg = save_user_credential(new_user_name.strip(), new_user_pwd)
+                            if ok:
+                                st.success(msg)
+                                st.rerun()
+                            else:
+                                st.error(msg)
+
+            with col_u_edit:
+                with st.form("form_edit_password"):
+                    st.subheader("🔑 Edit Password User")
+                    existing_users = [u for u in creds_map.keys() if u != "Admin"] + ["Admin"]
+                    selected_edit_user = st.selectbox("Pilih User", existing_users)
+                    edit_pwd_baru = st.text_input("Password Baru", type="password")
+                    edit_pwd_konf = st.text_input("Konfirmasi Password Baru", type="password")
+                    btn_edit_pwd = st.form_submit_button("Update Password", use_container_width=True)
+
+                    if btn_edit_pwd:
+                        if not edit_pwd_baru:
+                            st.error("Password baru tidak boleh kosong.")
+                        elif edit_pwd_baru != edit_pwd_konf:
+                            st.error("Konfirmasi password baru tidak sama.")
+                        else:
+                            ok, msg = save_user_credential(selected_edit_user, edit_pwd_baru)
+                            if ok:
+                                st.success(msg)
+                                st.rerun()
+                            else:
+                                st.error(msg)
+
+            st.divider()
+            st.subheader("📋 Daftar User Terdaftar")
+            df_users_view = pd.DataFrame([
+                {"Nama User": u, "Role": "Admin" if u == "Admin" else "Teknisi"}
+                for u in creds_map.keys()
+            ])
+            st.dataframe(df_users_view, use_container_width=True, hide_index=True)
+
     else:
         tabs = st.tabs(["📝 Input Laporan", "📊 Riwayat & Rincian"])
 
