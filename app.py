@@ -332,25 +332,28 @@ def delete_user_row(nama_user, row_index):
                 st.error(f"Gagal hapus baris: {e}")
                 return False
 
+def _pdf_safe_text(text) -> str:
+    s = "" if text is None else str(text)
+    return s.encode("latin-1", errors="replace").decode("latin-1")
+
 def generate_admin_rekap_pdf(df_export, tgl_mulai, tgl_akhir, target_user):
     pdf = FPDF(orientation="L", unit="mm", format="A4")
+    pdf.set_auto_page_break(auto=True, margin=12)
     pdf.add_page()
     if os.path.exists(KOP_FILE_PATH):
-        pdf.image(KOP_FILE_PATH, x=(297 - 80) / 2, y=10, w=80)
-        pdf.set_y(40)
+        try:
+            pdf.image(KOP_FILE_PATH, x=(297 - 80) / 2, y=10, w=80)
+            pdf.set_y(40)
+        except Exception:
+            pdf.set_y(18)
     else:
         pdf.set_y(18)
 
     pdf.set_font("Arial", "B", 14)
-    pdf.cell(0, 8, "REKAPITULASI BIAYA LAPORAN SERVIS", ln=True, align="C")
+    pdf.cell(0, 8, _pdf_safe_text("REKAPITULASI BIAYA LAPORAN SERVIS"), ln=True, align="C")
     pdf.set_font("Arial", "", 10)
-    pdf.cell(
-        0,
-        6,
-        f"Periode: {tgl_mulai.strftime('%d/%m/%Y')} s/d {tgl_akhir.strftime('%d/%m/%Y')} | Teknisi: {target_user}",
-        ln=True,
-        align="C",
-    )
+    periode_txt = f"Periode: {tgl_mulai.strftime('%d/%m/%Y')} s/d {tgl_akhir.strftime('%d/%m/%Y')} | Teknisi: {target_user}"
+    pdf.cell(0, 6, _pdf_safe_text(periode_txt), ln=True, align="C")
     pdf.ln(6)
 
     pdf.set_font("Arial", "B", 10)
@@ -372,18 +375,27 @@ def generate_admin_rekap_pdf(df_export, tgl_mulai, tgl_akhir, target_user):
             pass
         tek_val = str(r.get("Teknisi", "-"))
         cust_val = str(r.get("Customer", "-"))[:65]
-        tot_val = float(r.get("Total_Angka", 0))
+        try:
+            tot_val = float(r.get("Total_Angka", 0) or 0)
+        except Exception:
+            tot_val = 0.0
         total_semua += tot_val
 
-        pdf.cell(35, 7, tgl_val, 1, 0, "C")
-        pdf.cell(55, 7, tek_val, 1, 0, "L")
-        pdf.cell(125, 7, cust_val, 1, 0, "L")
-        pdf.cell(60, 7, f"Rp {tot_val:,.0f}", 1, 1, "R")
+        pdf.cell(35, 7, _pdf_safe_text(tgl_val), 1, 0, "C")
+        pdf.cell(55, 7, _pdf_safe_text(tek_val), 1, 0, "L")
+        pdf.cell(125, 7, _pdf_safe_text(cust_val), 1, 0, "L")
+        pdf.cell(60, 7, _pdf_safe_text(f"Rp {tot_val:,.0f}"), 1, 1, "R")
 
     pdf.ln(4)
     pdf.set_font("Arial", "B", 11)
-    pdf.cell(275, 8, f"TOTAL KESELURUHAN: Rp {total_semua:,.0f}", 0, 1, "R")
-    return bytes(pdf.output())
+    pdf.cell(275, 8, _pdf_safe_text(f"TOTAL KESELURUHAN: Rp {total_semua:,.0f}"), 0, 1, "R")
+
+    out = pdf.output(dest="S")
+    if isinstance(out, bytes):
+        return out
+    if isinstance(out, bytearray):
+        return bytes(out)
+    return str(out).encode("latin-1", errors="replace")
 
 # --- 3. SISTEM LOGIN ---
 def check_password():
@@ -730,10 +742,10 @@ if check_password():
                                 pdf.set_y(20)
                             
                             pdf.set_font("Arial", "B", 11)
-                            pdf.cell(0, 7, f"Customer: {customer}", ln=True)
-                            pdf.cell(0, 7, f"Pelaksana: {nama_teknisi} | Tanggal: {tgl_cetak}", ln=True)
+                            pdf.cell(0, 7, _pdf_safe_text(f"Customer: {customer}"), ln=True)
+                            pdf.cell(0, 7, _pdf_safe_text(f"Pelaksana: {nama_teknisi} | Tanggal: {tgl_cetak}"), ln=True)
                             pdf.ln(2); pdf.set_font("Arial", "", 11)
-                            pdf.multi_cell(0, 7, f"Pekerjaan: {keperluan}"); pdf.ln(5)
+                            pdf.multi_cell(0, 7, _pdf_safe_text(f"Pekerjaan: {keperluan}")); pdf.ln(5)
                             
                             pdf.set_font("Arial", "B", 11); pdf.set_fill_color(240, 240, 240)
                             pdf.cell(100, 10, " Kategori Biaya", 1, 0, 'L', True); pdf.cell(60, 10, " Nominal", 1, 1, 'L', True)
@@ -742,19 +754,19 @@ if check_password():
                             dict_biaya = {"Bensin": bensin, "Toll": toll, "Parkir": parkir, "Makan Teknisi": makan_teknisi, "Uang Makan (LK)": uang_makan, "Hotel": hotel, "Lain-lain": lain_lain}
                             for k, v in dict_biaya.items():
                                 if v > 0:
-                                    pdf.cell(100, 8, f" {k}", 1); pdf.cell(60, 8, f" Rp {v:,}", 1, 1)
-                            pdf.set_font("Arial", "B", 11); pdf.cell(100, 10, " TOTAL", 1, 0, 'L', True); pdf.cell(60, 10, f" Rp {total:,}", 1, 1, 'L', True)
+                                    pdf.cell(100, 8, _pdf_safe_text(f" {k}"), 1); pdf.cell(60, 8, _pdf_safe_text(f" Rp {v:,}"), 1, 1)
+                            pdf.set_font("Arial", "B", 11); pdf.cell(100, 10, " TOTAL", 1, 0, 'L', True); pdf.cell(60, 10, _pdf_safe_text(f" Rp {total:,}"), 1, 1, 'L', True)
 
                             if lain_lain > 0 and ket_lain_lain.strip():
                                 pdf.ln(3)
                                 pdf.set_font("Arial", "I", 10)
-                                pdf.multi_cell(0, 6, f"Keterangan Lain-lain: {ket_lain_lain.strip()}")
+                                pdf.multi_cell(0, 6, _pdf_safe_text(f"Keterangan Lain-lain: {ket_lain_lain.strip()}"))
 
                             if is_lembur:
                                 pdf.ln(4)
                                 pdf.set_fill_color(255, 255, 0)
                                 pdf.set_font("Arial", "B", 11)
-                                pdf.cell(160, 9, f" Belum termasuk lembur tgl ({tgl_cetak})", 0, 1, 'L', True)
+                                pdf.cell(160, 9, _pdf_safe_text(f" Belum termasuk lembur tgl ({tgl_cetak})"), 0, 1, 'L', True)
 
                             unique_id = uuid.uuid4().hex
                             temp_n = []; nota_pdfs = []
