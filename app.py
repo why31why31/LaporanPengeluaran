@@ -516,9 +516,10 @@ if check_password():
         st.rerun()
 
     is_admin = st.session_state.user_nama == "Admin"
-    
+    is_asep = st.session_state.user_nama == "Asep Wahyu"
+
     if is_admin:
-        tabs = st.tabs(["👨‍💼 Tab Admin (Semua Tim)", "👥 Kelola User & Password"])
+        tabs = st.tabs(["👨‍💼 Tab Admin (Semua Tim)"])
         
         with tabs[0]:
             st.header("👨‍💼 Panel Monitoring Admin")
@@ -669,69 +670,11 @@ if check_password():
                 else:
                     st.info(f"Belum ada riwayat data laporan yang masuk dari {target_user}.")
 
-        with tabs[1]:
-            st.header("👥 Manajemen User & Password")
-            st.write("Tambah user teknisi baru atau ubah password user yang sudah terdaftar.")
-
-            col_u_add, col_u_edit = st.columns(2)
-
-            with col_u_add:
-                with st.form("form_tambah_user"):
-                    st.subheader("➕ Tambah User Baru")
-                    new_user_name = st.text_input("Nama User Baru")
-                    new_user_pwd = st.text_input("Password Awal", type="password")
-                    new_user_pwd2 = st.text_input("Ulangi Password Awal", type="password")
-                    btn_add_user = st.form_submit_button("Simpan User Baru", use_container_width=True)
-
-                    if btn_add_user:
-                        if not new_user_name.strip():
-                            st.error("Nama user tidak boleh kosong.")
-                        elif not new_user_pwd:
-                            st.error("Password tidak boleh kosong.")
-                        elif new_user_pwd != new_user_pwd2:
-                            st.error("Konfirmasi password tidak sama.")
-                        elif new_user_name.strip() in creds_map:
-                            st.error("Nama user sudah terdaftar. Gunakan menu Edit Password.")
-                        else:
-                            ok, msg = save_user_credential(new_user_name.strip(), new_user_pwd)
-                            if ok:
-                                st.success(msg)
-                                st.rerun()
-                            else:
-                                st.error(msg)
-
-            with col_u_edit:
-                with st.form("form_edit_password"):
-                    st.subheader("🔑 Edit Password User")
-                    existing_users = [u for u in creds_map.keys() if u != "Admin"] + ["Admin"]
-                    selected_edit_user = st.selectbox("Pilih User", existing_users)
-                    edit_pwd_baru = st.text_input("Password Baru", type="password")
-                    edit_pwd_konf = st.text_input("Konfirmasi Password Baru", type="password")
-                    btn_edit_pwd = st.form_submit_button("Update Password", use_container_width=True)
-
-                    if btn_edit_pwd:
-                        if not edit_pwd_baru:
-                            st.error("Password baru tidak boleh kosong.")
-                        elif edit_pwd_baru != edit_pwd_konf:
-                            st.error("Konfirmasi password baru tidak sama.")
-                        else:
-                            ok, msg = save_user_credential(selected_edit_user, edit_pwd_baru)
-                            if ok:
-                                st.success(msg)
-                                st.rerun()
-                            else:
-                                st.error(msg)
-
-            st.divider()
-            st.subheader("📋 Daftar User Terdaftar")
-            df_users_view = pd.DataFrame([
-                {"Nama User": u, "Role": "Admin" if u == "Admin" else "Teknisi"}
-                for u in creds_map.keys()
-            ])
-            st.dataframe(df_users_view, use_container_width=True, hide_index=True)
-
     else:
-        tabs = st.tabs(["📝 Input Laporan", "📊 Riwayat & Rincian"])
+        tab_titles = ["📝 Input Laporan", "📊 Riwayat & Rincian"]
+        if is_asep:
+            tab_titles.append("👥 Kelola User & Password")
+        tabs = st.tabs(tab_titles)
 
         # --- TAB 1: INPUT LAPORAN ---
         with tabs[0]:
@@ -1124,3 +1067,66 @@ if check_password():
                     st.info(f"Tidak ada laporan pada filter tersebut ({tgl_mulai_user.strftime('%d/%m/%Y')} hingga {tgl_akhir_user.strftime('%d/%m/%Y')}).")
             else:
                 st.info("Belum ada data riwayat sama sekali.")
+
+        # --- TAB 3: KELOLA USER & PASSWORD (KHUSUS ASEP WAHYU) ---
+        if is_asep:
+            with tabs[2]:
+                st.header("👥 Manajemen User & Password")
+                st.write("Tambah user teknisi baru atau ubah password user yang sudah terdaftar.")
+
+                col_u_add, col_u_edit = st.columns(2)
+
+                with col_u_add:
+                    with st.form("form_tambah_user"):
+                        st.subheader("➕ Tambah User Baru")
+                        new_user_name = st.text_input("Nama User Baru")
+                        new_user_pwd = st.text_input("Password Awal", type="password")
+                        new_user_pwd2 = st.text_input("Ulangi Password Awal", type="password")
+                        btn_add_user = st.form_submit_button("Simpan User Baru", use_container_width=True)
+
+                        if btn_add_user:
+                            if not new_user_name.strip():
+                                st.error("Nama user tidak boleh kosong.")
+                            elif not new_user_pwd:
+                                st.error("Password tidak boleh kosong.")
+                            elif new_user_pwd != new_user_pwd2:
+                                st.error("Konfirmasi password tidak sama.")
+                            elif new_user_name.strip() in creds_map:
+                                st.error("Nama user sudah terdaftar. Gunakan menu Edit Password.")
+                            else:
+                                ok, msg = save_user_credential(new_user_name.strip(), new_user_pwd)
+                                if ok:
+                                    st.success(msg)
+                                    st.rerun()
+                                else:
+                                    st.error(msg)
+
+                with col_u_edit:
+                    with st.form("form_edit_password"):
+                        st.subheader("🔑 Edit Password User")
+                        existing_users = [u for u in creds_map.keys() if u != "Admin"] + ["Admin"]
+                        selected_edit_user = st.selectbox("Pilih User", existing_users)
+                        edit_pwd_baru = st.text_input("Password Baru", type="password")
+                        edit_pwd_konf = st.text_input("Konfirmasi Password Baru", type="password")
+                        btn_edit_pwd = st.form_submit_button("Update Password", use_container_width=True)
+
+                        if btn_edit_pwd:
+                            if not edit_pwd_baru:
+                                st.error("Password baru tidak boleh kosong.")
+                            elif edit_pwd_baru != edit_pwd_konf:
+                                st.error("Konfirmasi password baru tidak sama.")
+                            else:
+                                ok, msg = save_user_credential(selected_edit_user, edit_pwd_baru)
+                                if ok:
+                                    st.success(msg)
+                                    st.rerun()
+                                else:
+                                    st.error(msg)
+
+                st.divider()
+                st.subheader("📋 Daftar User Terdaftar")
+                df_users_view = pd.DataFrame([
+                    {"Nama User": u, "Role": "Admin" if u == "Admin" else "Teknisi"}
+                    for u in creds_map.keys()
+                ])
+                st.dataframe(df_users_view, use_container_width=True, hide_index=True)
