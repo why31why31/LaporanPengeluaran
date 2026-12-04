@@ -87,6 +87,57 @@ USERS_CREDENTIALS = {
     "Admin": "adminfinpac"
 }
 
+CUSTOMER_LIST = [
+    "PT Kalbe Farma",
+    "PT Beta Pharmacon",
+    "PT Dankos Laboratories Tbk",
+    "PT Hexpharm Jaya",
+    "PT Darya Varia Citeureup",
+    "PT Darya Varia Gn.Putri",
+    "PT Medifarma Laboratories",
+    "PT Dexa Medica Palembang",
+    "PT Ferron",
+    "PT Mahakam Beta Farma",
+    "PT Supra Ferbindo Farma",
+    "PT Tempo Scan Pacific",
+    "PT Abbot Indonesia",
+    "PT Actavis",
+    "PT Bayer Indonesia Tbk",
+    "PT Bernofarma",
+    "PT Bio Farma",
+    "PT Bufa Aneka",
+    "PT Pratapa Nirmala (Fahrenheit)",
+    "PT First Medifarma",
+    "PT Henson Farma",
+    "PT Indofarma",
+    "PT Interbat",
+    "PT Ikapharmindo Putramas",
+    "PT Kimia Farma",
+    "PT Konimex",
+    "PT Lapi Laboratories",
+    "PT Meiji Indonesia",
+    "PT Meprofarm",
+    "PT Merck Indonesia",
+    "PT Mersifarma",
+    "PT Otsuka Indonesia",
+    "PT Otto Pharma",
+    "PT Pfizer Indonesia Tbk",
+    "PT Phapros",
+    "PT Pharos Indonesia",
+    "PT Pyridam",
+    "PT Saka Farma Laboratories",
+    "PT Sanbe Farma",
+    "PT Caprifarmindo",
+    "PT Combiphar",
+    "PT Takeda Indonesia",
+    "PT Tanabe Indonesia",
+    "PT Tropica Mas Pharmaceuticals",
+    "PT Zenith Pharmaceutical",
+    "Other (Type manually)"
+]
+
+LIST_MESIN = ["Kilian", "Romaco", "Macofar", "Siebler", "MG2", "Frewitt", "Truking", "FrymaKoruma", "Stephan", "Lainnya"]
+
 SPREADSHEET_ID = "1IX6TAhHaf1rwJyQKY9MkMXaN1zVye24TyVgmma8YIU8"
 KOP_FILE_PATH = "kop_tetap.jpg"
 
@@ -281,6 +332,59 @@ def delete_user_row(nama_user, row_index):
                 st.error(f"Gagal hapus baris: {e}")
                 return False
 
+def generate_admin_rekap_pdf(df_export, tgl_mulai, tgl_akhir, target_user):
+    pdf = FPDF(orientation="L", unit="mm", format="A4")
+    pdf.add_page()
+    if os.path.exists(KOP_FILE_PATH):
+        pdf.image(KOP_FILE_PATH, x=(297 - 80) / 2, y=10, w=80)
+        pdf.set_y(40)
+    else:
+        pdf.set_y(18)
+
+    pdf.set_font("Arial", "B", 14)
+    pdf.cell(0, 8, "REKAPITULASI BIAYA LAPORAN SERVIS", ln=True, align="C")
+    pdf.set_font("Arial", "", 10)
+    pdf.cell(
+        0,
+        6,
+        f"Periode: {tgl_mulai.strftime('%d/%m/%Y')} s/d {tgl_akhir.strftime('%d/%m/%Y')} | Teknisi: {target_user}",
+        ln=True,
+        align="C",
+    )
+    pdf.ln(6)
+
+    pdf.set_font("Arial", "B", 10)
+    pdf.set_fill_color(31, 58, 147)
+    pdf.set_text_color(255, 255, 255)
+    pdf.cell(35, 8, "Tanggal", 1, 0, "C", True)
+    pdf.cell(55, 8, "Teknisi", 1, 0, "C", True)
+    pdf.cell(125, 8, "Customer", 1, 0, "C", True)
+    pdf.cell(60, 8, "Total Biaya", 1, 1, "C", True)
+
+    pdf.set_font("Arial", "", 9)
+    pdf.set_text_color(0, 0, 0)
+    total_semua = 0.0
+    for _, r in df_export.iterrows():
+        tgl_val = str(r.get("Tanggal", "-"))
+        try:
+            tgl_val = datetime.strptime(tgl_val[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
+        except Exception:
+            pass
+        tek_val = str(r.get("Teknisi", "-"))
+        cust_val = str(r.get("Customer", "-"))[:65]
+        tot_val = float(r.get("Total_Angka", 0))
+        total_semua += tot_val
+
+        pdf.cell(35, 7, tgl_val, 1, 0, "C")
+        pdf.cell(55, 7, tek_val, 1, 0, "L")
+        pdf.cell(125, 7, cust_val, 1, 0, "L")
+        pdf.cell(60, 7, f"Rp {tot_val:,.0f}", 1, 1, "R")
+
+    pdf.ln(4)
+    pdf.set_font("Arial", "B", 11)
+    pdf.cell(275, 8, f"TOTAL KESELURUHAN: Rp {total_semua:,.0f}", 0, 1, "R")
+    return bytes(pdf.output())
+
 # --- 3. SISTEM LOGIN ---
 def check_password():
     if "password_correct" not in st.session_state:
@@ -320,21 +424,49 @@ if check_password():
             st.header("👨‍💼 Panel Monitoring Admin")
             st.write("Pantau rincian biaya, konfirmasi pembayaran bon tim, dan hitung pengeluaran mingguan.")
             
-            list_tim = [nama for nama in USERS_CREDENTIALS.keys() if nama != "Admin"]
+            list_tim = ["Semua Teknisi"] + [nama for nama in USERS_CREDENTIALS.keys() if nama != "Admin"]
             target_user = st.selectbox("🎯 Pilih Nama Teknisi/User:", list_tim)
             st.divider()
-            
-            df_admin = get_user_data(target_user)
-            if not df_admin.empty:
-                df_admin['original_row_index'] = df_admin.index + 2
-                df_admin['Total_Angka'] = df_admin['Total'].astype(str).str.replace(',', '').astype(float)
-                
-                st.write("📅 **Filter Tanggal Laporan**")
-                col_d1, col_d2 = st.columns(2)
-                tgl_mulai_admin = col_d1.date_input("Dari Tanggal", datetime.now() - timedelta(days=7), key="d1_admin")
-                tgl_akhir_admin = col_d2.date_input("Sampai Tanggal", datetime.now(), key="d2_admin")
+
+            st.write("📅 **Filter Tanggal Laporan**")
+            col_d1, col_d2 = st.columns(2)
+            tgl_mulai_admin = col_d1.date_input("Dari Tanggal", datetime.now() - timedelta(days=30), key="d1_admin")
+            tgl_akhir_admin = col_d2.date_input("Sampai Tanggal", datetime.now(), key="d2_admin")
+
+            st.write("🔍 **Filter Tambahan (Opsional)**")
+            col_f1, col_f2, col_f3 = st.columns(3)
+            filter_cust_admin = col_f1.selectbox("Pilih Customer", ["Semua Customer"] + CUSTOMER_LIST[:-1], key="f_cust_admin")
+            filter_mesin_admin = col_f2.selectbox("Pilih Mesin", ["Semua Mesin"] + LIST_MESIN, key="f_mesin_admin")
+            filter_status_admin = col_f3.selectbox("Status Pembayaran", ["Semua Status", "Belum Lunas (Pending)", "Lunas / Dibayar"], key="f_status_admin")
+
+            target_list = [nama for nama in USERS_CREDENTIALS.keys() if nama != "Admin"] if target_user == "Semua Teknisi" else [target_user]
+            df_list = []
+            for tek in target_list:
+                df_tek = get_user_data(tek)
+                if not df_tek.empty:
+                    df_tek = df_tek.copy()
+                    df_tek['original_row_index'] = df_tek.index + 2
+                    df_tek['Teknisi'] = tek
+                    df_list.append(df_tek)
+
+            if df_list:
+                df_admin = pd.concat(df_list, ignore_index=True)
+                df_admin = df_admin.sort_values(by='Tanggal', ascending=False).reset_index(drop=True)
+                df_admin['Total_Angka'] = pd.to_numeric(df_admin['Total'].astype(str).str.replace(',', ''), errors='coerce').fillna(0.0)
                 
                 mask_admin = (df_admin['Tanggal'].dt.date >= tgl_mulai_admin) & (df_admin['Tanggal'].dt.date <= tgl_akhir_admin)
+                if filter_cust_admin != "Semua Customer":
+                    mask_admin = mask_admin & df_admin['Customer'].astype(str).str.lower().str.contains(filter_cust_admin.lower(), na=False)
+                if filter_mesin_admin != "Semua Mesin":
+                    mask_admin = mask_admin & df_admin['Keperluan'].astype(str).str.lower().str.contains(filter_mesin_admin.lower(), na=False)
+                
+                status_lower = df_admin['Status Bayar'].astype(str).str.lower()
+                is_lunas_series = status_lower.str.contains('dibayar') | status_lower.str.contains('lunas')
+                if filter_status_admin == "Belum Lunas (Pending)":
+                    mask_admin = mask_admin & (~is_lunas_series)
+                elif filter_status_admin == "Lunas / Dibayar":
+                    mask_admin = mask_admin & is_lunas_series
+
                 df_admin_filtered = df_admin.loc[mask_admin].copy()
                 
                 st.subheader(f"📋 Spreadsheet Laporan: {target_user}")
@@ -355,9 +487,9 @@ if check_password():
                             cleaned_links.append(None)
                             
                     df_sheet['Link Dokumen'] = cleaned_links
-                    df_sheet['Status Lunas'] = df_sheet['Status Bayar'] == "Sudah Dibayar Admin"
+                    df_sheet['Status Lunas'] = df_sheet['Status Bayar'].astype(str).str.lower().apply(lambda s: ('dibayar' in s) or ('lunas' in s))
                     
-                    kolom_tampil = ["Tanggal", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total", "Link Dokumen", "Status Lunas", "Is_Lembur"]
+                    kolom_tampil = ["Status Lunas", "Tanggal", "Teknisi", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total", "Link Dokumen", "Is_Lembur"]
                     df_tampil = df_sheet[kolom_tampil]
                     
                     def warnai_baris(row):
@@ -371,7 +503,7 @@ if check_password():
                         styled_df,
                         use_container_width=True,
                         hide_index=True,
-                        disabled=["Tanggal", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total", "Link Dokumen"],
+                        disabled=["Tanggal", "Teknisi", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total", "Link Dokumen"],
                         column_config={
                             "Link Dokumen": st.column_config.LinkColumn(
                                 "📄 Link Dokumen", 
@@ -381,29 +513,56 @@ if check_password():
                         }
                     )
                     
-                    if st.button("💾 Simpan Perubahan Pembayaran"):
-                        perubahan_terjadi = False
-                        with st.spinner("Menyimpan status ke Google Sheets..."):
-                            for idx, row in edited_df.iterrows():
-                                nilai_baru_checkbox = row['Status Lunas']
-                                nilai_lama_checkbox = df_sheet.loc[idx, 'Status Lunas']
-                                
-                                if nilai_baru_checkbox != nilai_lama_checkbox:
-                                    original_row = int(df_admin_filtered.loc[idx, 'original_row_index'])
-                                    status_teks = "Sudah Dibayar Admin" if nilai_baru_checkbox else ""
-                                    update_payment_status(target_user, original_row, status_teks)
-                                    perubahan_terjadi = True
+                    col_adm_b1, col_adm_b2, col_adm_b3 = st.columns(3)
+                    with col_adm_b1:
+                        if st.button("💾 Simpan Perubahan Pembayaran", use_container_width=True):
+                            perubahan_terjadi = False
+                            with st.spinner("Menyimpan status ke Google Sheets..."):
+                                for idx, row in edited_df.iterrows():
+                                    nilai_baru_checkbox = row['Status Lunas']
+                                    nilai_lama_checkbox = df_sheet.loc[idx, 'Status Lunas']
                                     
-                        if perubahan_terjadi:
-                            st.success("✅ Semua status pembayaran berhasil diperbarui!")
-                            st.rerun()
+                                    if nilai_baru_checkbox != nilai_lama_checkbox:
+                                        original_row = int(df_admin_filtered.loc[idx, 'original_row_index'])
+                                        row_tek = str(df_admin_filtered.loc[idx, 'Teknisi'])
+                                        status_teks = "Sudah Dibayar Admin" if nilai_baru_checkbox else ""
+                                        update_payment_status(row_tek, original_row, status_teks)
+                                        perubahan_terjadi = True
+                                        
+                            if perubahan_terjadi:
+                                st.success("✅ Semua status pembayaran berhasil diperbarui!")
+                                st.rerun()
+                            else:
+                                st.info("⚠️ Tidak ada perubahan status pembayaran yang perlu disimpan.")
+
+                    with col_adm_b2:
+                        df_csv = df_sheet[["Tanggal", "Teknisi", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total"]].copy()
+                        df_csv["Status Pembayaran"] = edited_df["Status Lunas"].apply(lambda x: "Lunas / Dibayar" if x else "Pending")
+                        csv_bytes = df_csv.to_csv(index=False).encode("utf-8")
+                        st.download_button(
+                            "📥 Download Excel (CSV)",
+                            data=csv_bytes,
+                            file_name=f"Rekap_Finpac_{datetime.now().strftime('%Y%m%d')}.csv",
+                            mime="text/csv",
+                            use_container_width=True,
+                        )
+
+                    with col_adm_b3:
+                        rekap_pdf_bytes = generate_admin_rekap_pdf(df_sheet, tgl_mulai_admin, tgl_akhir_admin, target_user)
+                        st.download_button(
+                            "🖨️ Cetak PDF Rekap",
+                            data=rekap_pdf_bytes,
+                            file_name=f"Rekap_PDF_Finpac_{datetime.now().strftime('%Y%m%d')}.pdf",
+                            mime="application/pdf",
+                            use_container_width=True,
+                        )
                             
                     st.divider()
                     total_terpilih = df_admin_filtered['Total_Angka'].sum()
                     st.metric(label=f"📊 Total Pengeluaran (Tabel Terpilih)", value=f"Rp {total_terpilih:,.0f}")
                 
                 else:
-                    st.info("Tidak ada data laporan pada rentang tanggal tersebut.")
+                    st.info("Tidak ada data laporan pada filter tersebut.")
             else:
                 st.info(f"Belum ada riwayat data laporan yang masuk dari {target_user}.")
                 
@@ -412,14 +571,47 @@ if check_password():
 
         # --- TAB 1: INPUT LAPORAN ---
         with tabs[0]:
+            if "draft_list" not in st.session_state:
+                st.session_state.draft_list = []
+                # Migrasi otomatis jika sebelumnya ada saved_draft tunggal
+                if 'saved_draft' in st.session_state and st.session_state.saved_draft:
+                    old_d = dict(st.session_state.saved_draft)
+                    old_d["draft_id"] = uuid.uuid4().hex
+                    old_d["draft_title"] = f"{old_d.get('customer', 'Draf')} ({old_d.get('tgl_input', datetime.now().strftime('%Y-%m-%d'))})"
+                    old_d["saved_at"] = datetime.now().strftime('%d/%m/%Y %H:%M')
+                    st.session_state.draft_list.append(old_d)
+
+            if st.session_state.draft_list:
+                with st.expander(f"📂 Daftar Draf Tersimpan ({len(st.session_state.draft_list)})", expanded=False):
+                    for idx_d, item_d in enumerate(list(st.session_state.draft_list)):
+                        dc1, dc2, dc3 = st.columns([4, 1, 1])
+                        total_d = (
+                            int(item_d.get('bensin', 0)) + int(item_d.get('toll', 0)) + int(item_d.get('parkir', 0))
+                            + int(item_d.get('makan_teknisi', 0)) + int(item_d.get('uang_makan', 0))
+                            + int(item_d.get('hotel', 0)) + int(item_d.get('lain_lain', 0))
+                        )
+                        dc1.write(f"**{item_d.get('draft_title', 'Draf')}** — Rp {total_d:,.0f} • _{item_d.get('saved_at', '')}_")
+                        if dc2.button("📂 Load", key=f"load_draft_{item_d['draft_id']}", use_container_width=True):
+                            st.session_state.saved_draft = dict(item_d)
+                            st.session_state.active_draft_id = item_d['draft_id']
+                            st.toast(f"Draf '{item_d.get('draft_title')}' berhasil dimuat!", icon="📂")
+                            st.rerun()
+                        if dc3.button("🗑️ Hapus", key=f"del_draft_{item_d['draft_id']}", use_container_width=True):
+                            st.session_state.draft_list = [x for x in st.session_state.draft_list if x['draft_id'] != item_d['draft_id']]
+                            if st.session_state.get('active_draft_id') == item_d['draft_id']:
+                                st.session_state.pop('saved_draft', None)
+                                st.session_state.pop('active_draft_id', None)
+                            st.rerun()
+
             if 'saved_draft' in st.session_state and st.session_state.saved_draft:
                 col_draft_info, col_draft_clear = st.columns([4, 1])
                 with col_draft_info:
                     cust_draft_name = st.session_state.saved_draft.get('customer', 'Tanpa Nama')
-                    st.info(f"📂 **Draf Tersimpan Ditemukan!** Form di bawah telah diisi dari draf customer: **{cust_draft_name}**")
+                    st.info(f"📂 **Draf Aktif!** Form di bawah telah diisi dari draf customer: **{cust_draft_name}**")
                 with col_draft_clear:
-                    if st.button("🗑️ Hapus Draf", use_container_width=True):
+                    if st.button("🗑️ Tutup Draf", use_container_width=True):
                         del st.session_state.saved_draft
+                        st.session_state.pop('active_draft_id', None)
                         st.rerun()
 
             d = st.session_state.saved_draft if 'saved_draft' in st.session_state else {}
@@ -430,6 +622,24 @@ if check_password():
             spasi_bawah = st.sidebar.slider("Spasi Bawah (mm)", 10, 80, 50)
             lebar_nota = st.sidebar.slider("Lebar Nota (mm)", 50, 190, 90)
             kop_exist = os.path.exists(KOP_FILE_PATH)
+
+            # Pilihan Customer di luar form agar input manual langsung muncul/hilang secara dinamis
+            saved_cust = d.get('customer', '')
+            if saved_cust and saved_cust in CUSTOMER_LIST[:-1]:
+                default_cust_idx = CUSTOMER_LIST.index(saved_cust)
+                manual_default_val = ""
+            elif saved_cust:
+                default_cust_idx = CUSTOMER_LIST.index("Other (Type manually)")
+                manual_default_val = saved_cust
+            else:
+                default_cust_idx = 0
+                manual_default_val = ""
+
+            selected_cust_dropdown = st.selectbox("Nama Customer / Perusahaan:", CUSTOMER_LIST, index=default_cust_idx)
+            if selected_cust_dropdown == "Other (Type manually)":
+                customer = st.text_input("Ketik Nama Customer secara manual:", value=manual_default_val)
+            else:
+                customer = selected_cust_dropdown
 
             with st.form("main_form", clear_on_submit=False):
                 if kop_exist: 
@@ -446,16 +656,14 @@ if check_password():
                         tgl_default = datetime.now()
                 tgl_input = c_id2.date_input("Tanggal Tugas", tgl_default)
                 
-                customer = st.text_input("Nama Customer / Perusahaan:", value=d.get('customer', ''))
-                
-                list_mesin = ["Kilian", "Romaco", "Siebler", "MG2", "Frewitt", "Truking", "FrymaKoruma", "Stephan", "Lainnya"]
-                idx_mesin = list_mesin.index(d.get('mesin')) if d.get('mesin') in list_mesin else 0
-                mesin = st.selectbox("Pilih Mesin:", list_mesin, index=idx_mesin)
+                idx_mesin = LIST_MESIN.index(d.get('mesin')) if d.get('mesin') in LIST_MESIN else 0
+                mesin = st.selectbox("Pilih Mesin:", LIST_MESIN, index=idx_mesin)
                 
                 detail = st.text_area("Detail Pekerjaan:", value=d.get('detail', ''))
                 keperluan = f"[{mesin}] {detail}"
                 
                 bensin = toll = parkir = makan_teknisi = uang_makan = hotel = lain_lain = 0
+                ket_lain_lain = ""
                 col_a, col_b = st.columns(2)
                 if "Bensin" in opsi_biaya: bensin = col_a.number_input("Bensin", min_value=0, value=int(d.get('bensin', 0)))
                 if "Toll" in opsi_biaya: toll = col_b.number_input("Toll", min_value=0, value=int(d.get('toll', 0)))
@@ -465,13 +673,20 @@ if check_password():
                 
                 if "Uang Makan" in opsi_biaya: uang_makan = st.number_input("Uang Makan (Luar Kota)", min_value=0, value=int(d.get('uang_makan', 0)))
                 if "Hotel" in opsi_biaya: hotel = st.number_input("Biaya Hotel", min_value=0, value=int(d.get('hotel', 0)))
-                if "Lain-lain" in opsi_biaya: lain_lain = st.number_input("Lain-lain", min_value=0, value=int(d.get('lain_lain', 0)))
+                if "Lain-lain" in opsi_biaya:
+                    lain_lain = st.number_input("Lain-lain", min_value=0, value=int(d.get('lain_lain', 0)))
+                    ket_lain_lain = st.text_input("Keterangan Lain-lain:", value=d.get('ket_lain_lain', ''), placeholder="Contoh: Pembelian sparepart darurat...")
                 
                 is_lembur = st.checkbox("⚠️ Centang jika kerja Lembur", value=d.get('is_lembur', False))
                 
                 bukti_files = st.file_uploader("📸 Nota", accept_multiple_files=True, type=['jpg','png','jpeg','pdf'])
                 report_file = st.file_uploader("📄 Service Report", type=['pdf'])
                 
+                draft_title_input = st.text_input(
+                    "Nama Draf (Opsional saat simpan draf):",
+                    value=f"{customer if customer else 'Draf'} ({tgl_input.strftime('%d/%m/%Y')})"
+                )
+
                 c_form_btn1, c_form_btn2 = st.columns(2)
                 with c_form_btn1:
                     btn_draft = st.form_submit_button("💾 SIMPAN DRAF LAPORAN")
@@ -479,107 +694,123 @@ if check_password():
                     btn_preview = st.form_submit_button("🔍 TAMPILKAN PREVIEW LAPORAN")
 
             if btn_draft:
-                st.session_state.saved_draft = {
+                new_draft_id = uuid.uuid4().hex
+                draft_payload = {
+                    "draft_id": new_draft_id,
+                    "draft_title": draft_title_input.strip() if draft_title_input.strip() else f"{customer or 'Draf'} ({tgl_input.strftime('%d/%m/%Y')})",
+                    "saved_at": datetime.now().strftime('%d/%m/%Y %H:%M'),
                     "customer": customer, "tgl_input": tgl_input, "mesin": mesin, "detail": detail,
                     "bensin": bensin, "toll": toll, "parkir": parkir, "makan_teknisi": makan_teknisi,
                     "uang_makan": uang_makan, "hotel": hotel, "lain_lain": lain_lain,
+                    "ket_lain_lain": ket_lain_lain,
                     "is_lembur": is_lembur, "opsi_biaya": opsi_biaya
                 }
+                st.session_state.saved_draft = draft_payload
+                st.session_state.active_draft_id = new_draft_id
+                st.session_state.draft_list.insert(0, draft_payload)
                 st.toast("✅ Draf isian laporan berhasil disimpan!", icon="💾")
                 st.rerun()
 
             if btn_preview:
-                with st.spinner("Menyiapkan preview laporan & lampiran..."):
-                    try:
-                        total = bensin + toll + parkir + makan_teknisi + uang_makan + hotel + lain_lain
-                        tgl_iso = tgl_input.strftime('%Y-%m-%d')
-                        tgl_cetak = tgl_input.strftime('%d/%m/%Y')
-                        
-                        pdf = FPDF()
-                        pdf.add_page()
-                        if kop_exist:
-                            pdf.image(KOP_FILE_PATH, x=(210 - lebar_kop) / 2, y=10, w=lebar_kop)
-                            pdf.set_y(10 + spasi_bawah) 
-                        else:
-                            pdf.set_y(20)
-                        
-                        pdf.set_font("Arial", "B", 11)
-                        pdf.cell(0, 7, f"Customer: {customer}", ln=True)
-                        pdf.cell(0, 7, f"Pelaksana: {nama_teknisi} | Tanggal: {tgl_cetak}", ln=True)
-                        pdf.ln(2); pdf.set_font("Arial", "", 11)
-                        pdf.multi_cell(0, 7, f"Pekerjaan: {keperluan}"); pdf.ln(5)
-                        
-                        pdf.set_font("Arial", "B", 11); pdf.set_fill_color(240, 240, 240)
-                        pdf.cell(100, 10, " Kategori Biaya", 1, 0, 'L', True); pdf.cell(60, 10, " Nominal", 1, 1, 'L', True)
-                        pdf.set_font("Arial", "", 11)
-                        
-                        dict_biaya = {"Bensin": bensin, "Toll": toll, "Parkir": parkir, "Makan Teknisi": makan_teknisi, "Uang Makan (LK)": uang_makan, "Hotel": hotel, "Lain-lain": lain_lain}
-                        for k, v in dict_biaya.items():
-                            if v > 0:
-                                pdf.cell(100, 8, f" {k}", 1); pdf.cell(60, 8, f" Rp {v:,}", 1, 1)
-                        pdf.set_font("Arial", "B", 11); pdf.cell(100, 10, " TOTAL", 1, 0, 'L', True); pdf.cell(60, 10, f" Rp {total:,}", 1, 1, 'L', True)
-
-                        if is_lembur:
-                            pdf.ln(4)
-                            pdf.set_fill_color(255, 255, 0)
+                if not customer.strip():
+                    st.error("❌ Harap isi Nama Customer terlebih dahulu!")
+                else:
+                    with st.spinner("Menyiapkan preview laporan & lampiran..."):
+                        try:
+                            total = bensin + toll + parkir + makan_teknisi + uang_makan + hotel + lain_lain
+                            tgl_iso = tgl_input.strftime('%Y-%m-%d')
+                            tgl_cetak = tgl_input.strftime('%d/%m/%Y')
+                            
+                            pdf = FPDF()
+                            pdf.add_page()
+                            if kop_exist:
+                                pdf.image(KOP_FILE_PATH, x=(210 - lebar_kop) / 2, y=10, w=lebar_kop)
+                                pdf.set_y(10 + spasi_bawah) 
+                            else:
+                                pdf.set_y(20)
+                            
                             pdf.set_font("Arial", "B", 11)
-                            pdf.cell(160, 9, f" Belum termasuk lembur tgl ({tgl_cetak})", 0, 1, 'L', True)
+                            pdf.cell(0, 7, f"Customer: {customer}", ln=True)
+                            pdf.cell(0, 7, f"Pelaksana: {nama_teknisi} | Tanggal: {tgl_cetak}", ln=True)
+                            pdf.ln(2); pdf.set_font("Arial", "", 11)
+                            pdf.multi_cell(0, 7, f"Pekerjaan: {keperluan}"); pdf.ln(5)
+                            
+                            pdf.set_font("Arial", "B", 11); pdf.set_fill_color(240, 240, 240)
+                            pdf.cell(100, 10, " Kategori Biaya", 1, 0, 'L', True); pdf.cell(60, 10, " Nominal", 1, 1, 'L', True)
+                            pdf.set_font("Arial", "", 11)
+                            
+                            dict_biaya = {"Bensin": bensin, "Toll": toll, "Parkir": parkir, "Makan Teknisi": makan_teknisi, "Uang Makan (LK)": uang_makan, "Hotel": hotel, "Lain-lain": lain_lain}
+                            for k, v in dict_biaya.items():
+                                if v > 0:
+                                    pdf.cell(100, 8, f" {k}", 1); pdf.cell(60, 8, f" Rp {v:,}", 1, 1)
+                            pdf.set_font("Arial", "B", 11); pdf.cell(100, 10, " TOTAL", 1, 0, 'L', True); pdf.cell(60, 10, f" Rp {total:,}", 1, 1, 'L', True)
 
-                        unique_id = uuid.uuid4().hex
-                        temp_n = []; nota_pdfs = []
-                        preview_attachments = []
-                        
-                        if bukti_files:
-                            pdf.add_page(); pdf.set_font("Arial", "B", 12); pdf.cell(0, 10, "LAMPIRAN NOTA:", ln=True); pdf.ln(5)
-                            for i, f in enumerate(bukti_files):
-                                file_bytes = f.read()
-                                f.seek(0)
-                                if f.type == "application/pdf": 
-                                    nota_pdfs.append(f)
-                                    pdf_imgs = pdf_bytes_to_images(file_bytes)
-                                    for idx_p, img_p in enumerate(pdf_imgs):
-                                        preview_attachments.append((f"Nota PDF #{i+1} (Hal. {idx_p+1})", img_p))
-                                else:
-                                    img = Image.open(f).convert("RGB")
-                                    preview_attachments.append((f"Nota Gambar #{i+1}", img))
-                                    t_n = f"temp_nota_{unique_id}_{i}.jpg"
-                                    img.save(t_n, "JPEG")
-                                    temp_n.append(t_n)
-                                    pdf.image(t_n, x=10, w=lebar_nota); pdf.ln(10)
+                            if lain_lain > 0 and ket_lain_lain.strip():
+                                pdf.ln(3)
+                                pdf.set_font("Arial", "I", 10)
+                                pdf.multi_cell(0, 6, f"Keterangan Lain-lain: {ket_lain_lain.strip()}")
 
-                        if report_file:
-                            rep_bytes = report_file.read()
-                            report_file.seek(0)
-                            rep_imgs = pdf_bytes_to_images(rep_bytes)
-                            for idx_r, img_r in enumerate(rep_imgs):
-                                preview_attachments.append((f"Service Report PDF (Hal. {idx_r+1})", img_r))
+                            if is_lembur:
+                                pdf.ln(4)
+                                pdf.set_fill_color(255, 255, 0)
+                                pdf.set_font("Arial", "B", 11)
+                                pdf.cell(160, 9, f" Belum termasuk lembur tgl ({tgl_cetak})", 0, 1, 'L', True)
 
-                        main_out = f"temp_render_{unique_id}.pdf"
-                        pdf.output(main_out)
+                            unique_id = uuid.uuid4().hex
+                            temp_n = []; nota_pdfs = []
+                            preview_attachments = []
+                            
+                            if bukti_files:
+                                pdf.add_page(); pdf.set_font("Arial", "B", 12); pdf.cell(0, 10, "LAMPIRAN NOTA:", ln=True); pdf.ln(5)
+                                for i, f in enumerate(bukti_files):
+                                    file_bytes = f.read()
+                                    f.seek(0)
+                                    if f.type == "application/pdf": 
+                                        nota_pdfs.append(f)
+                                        pdf_imgs = pdf_bytes_to_images(file_bytes)
+                                        for idx_p, img_p in enumerate(pdf_imgs):
+                                            preview_attachments.append((f"Nota PDF #{i+1} (Hal. {idx_p+1})", img_p))
+                                    else:
+                                        img = Image.open(f).convert("RGB")
+                                        preview_attachments.append((f"Nota Gambar #{i+1}", img))
+                                        t_n = f"temp_nota_{unique_id}_{i}.jpg"
+                                        img.save(t_n, "JPEG")
+                                        temp_n.append(t_n)
+                                        pdf.image(t_n, x=10, w=lebar_nota); pdf.ln(10)
+
+                            if report_file:
+                                rep_bytes = report_file.read()
+                                report_file.seek(0)
+                                rep_imgs = pdf_bytes_to_images(rep_bytes)
+                                for idx_r, img_r in enumerate(rep_imgs):
+                                    preview_attachments.append((f"Service Report PDF (Hal. {idx_r+1})", img_r))
+
+                            main_out = f"temp_render_{unique_id}.pdf"
+                            pdf.output(main_out)
+                            
+                            merger = PdfWriter()
+                            merger.append(main_out)
+                            for n_pdf in nota_pdfs: merger.append(io.BytesIO(n_pdf.read()))
+                            if report_file: merger.append(io.BytesIO(report_file.read()))
+                            
+                            f_buf = io.BytesIO(); merger.write(f_buf); f_buf.seek(0)
+                            
+                            st.session_state.preview_pdf_bytes = f_buf.getvalue()
+                            st.session_state.preview_attachments = preview_attachments
+                            st.session_state.preview_data = {
+                                "customer": customer, "tgl_iso": tgl_iso, "tgl_cetak": tgl_cetak, "nama_teknisi": nama_teknisi,
+                                "keperluan": keperluan, "dict_biaya": dict_biaya, "bensin": bensin, "toll": toll, "parkir": parkir,
+                                "makan_teknisi": makan_teknisi, "uang_makan": uang_makan, "hotel": hotel,
+                                "lain_lain": lain_lain, "ket_lain_lain": ket_lain_lain, "total": total, "is_lembur": is_lembur,
+                                "count_nota": len(bukti_files), "has_report": bool(report_file)
+                            }
+                            
+                            if os.path.exists(main_out): os.remove(main_out)
+                            for t in temp_n: 
+                                if os.path.exists(t): os.remove(t)
                         
-                        merger = PdfWriter()
-                        merger.append(main_out)
-                        for n_pdf in nota_pdfs: merger.append(io.BytesIO(n_pdf.read()))
-                        if report_file: merger.append(io.BytesIO(report_file.read()))
-                        
-                        f_buf = io.BytesIO(); merger.write(f_buf); f_buf.seek(0)
-                        
-                        st.session_state.preview_pdf_bytes = f_buf.getvalue()
-                        st.session_state.preview_attachments = preview_attachments
-                        st.session_state.preview_data = {
-                            "customer": customer, "tgl_iso": tgl_iso, "tgl_cetak": tgl_cetak, "nama_teknisi": nama_teknisi,
-                            "keperluan": keperluan, "dict_biaya": dict_biaya, "bensin": bensin, "toll": toll, "parkir": parkir,
-                            "makan_teknisi": makan_teknisi, "uang_makan": uang_makan, "hotel": hotel,
-                            "lain_lain": lain_lain, "total": total, "is_lembur": is_lembur,
-                            "count_nota": len(bukti_files), "has_report": bool(report_file)
-                        }
-                        
-                        if os.path.exists(main_out): os.remove(main_out)
-                        for t in temp_n: 
-                            if os.path.exists(t): os.remove(t)
-                    
-                    except Exception as e:
-                        st.error(f"Gagal memproses Preview: {e}")
+                        except Exception as e:
+                            st.error(f"Gagal memproses Preview: {e}")
 
             if 'preview_pdf_bytes' in st.session_state and st.session_state.preview_pdf_bytes:
                 st.markdown("---")
@@ -602,6 +833,9 @@ if check_password():
                     ])
                     if not df_preview_biaya.empty:
                         st.table(df_preview_biaya)
+
+                    if p.get('lain_lain', 0) > 0 and p.get('ket_lain_lain', '').strip():
+                        st.caption(f"📝 Keterangan Lain-lain: {p.get('ket_lain_lain')}")
                     
                     st.markdown(f"### **TOTAL PENGELUARAN: Rp {p.get('total', 0):,.0f}**")
                     
@@ -626,11 +860,18 @@ if check_password():
                             p['is_lembur']
                         )
                         
+                        safe_cust = re.sub(r'[\\/:*?"<>| ]', '_', p['customer'])
                         st.session_state.pdf_data = st.session_state.preview_pdf_bytes
-                        st.session_state.pdf_name = f"Laporan_{p['customer']}_{p['tgl_iso']}.pdf"
+                        st.session_state.pdf_name = f"Laporan_{safe_cust}_{p['tgl_cetak'].replace('/', '-')}.pdf"
                         st.session_state.last_customer = p['customer']
                         st.session_state.pdf_ready = True
                         
+                        if st.session_state.get('active_draft_id'):
+                            st.session_state.draft_list = [
+                                x for x in st.session_state.draft_list if x['draft_id'] != st.session_state['active_draft_id']
+                            ]
+                            st.session_state.pop('active_draft_id', None)
+
                         del st.session_state.preview_data
                         del st.session_state.preview_pdf_bytes
                         if 'preview_attachments' in st.session_state:
@@ -650,12 +891,18 @@ if check_password():
 
         # --- TAB 2: RIWAYAT MANDIRI (DENGAN FORM ANTI-MALLOC CRASH) ---
         with tabs[1]:
-            st.header(f"📊 Riwayat: {st.session_state.user_nama}")
+            col_rh1, col_rh2 = st.columns([5, 1])
+            with col_rh1:
+                st.header(f"📊 Riwayat: {st.session_state.user_nama}")
+            with col_rh2:
+                if st.button("🔄 Refresh", use_container_width=True):
+                    st.rerun()
             
-            st.write("📅 **Filter Tanggal Riwayat**")
-            col_u1, col_u2 = st.columns(2)
+            st.write("📅 **Filter Tanggal & Status Riwayat**")
+            col_u1, col_u2, col_u3 = st.columns(3)
             tgl_mulai_user = col_u1.date_input("Dari Tanggal", datetime.now() - timedelta(days=30), key="d1_user")
             tgl_akhir_user = col_u2.date_input("Sampai Tanggal", datetime.now(), key="d2_user")
+            filter_status_user = col_u3.selectbox("Status Pembayaran", ["Semua Status", "Belum Lunas (Pending)", "Lunas / Dibayar"], key="f_status_user")
             st.divider()
 
             df = get_user_data(st.session_state.user_nama)
@@ -663,9 +910,22 @@ if check_password():
                 df['original_row_index'] = df.index + 2
                 
                 mask_user = (df['Tanggal'].dt.date >= tgl_mulai_user) & (df['Tanggal'].dt.date <= tgl_akhir_user)
+                status_user_lower = df['Status Bayar'].astype(str).str.lower()
+                is_user_lunas = status_user_lower.str.contains('dibayar') | status_user_lower.str.contains('lunas')
+                if filter_status_user == "Belum Lunas (Pending)":
+                    mask_user = mask_user & (~is_user_lunas)
+                elif filter_status_user == "Lunas / Dibayar":
+                    mask_user = mask_user & is_user_lunas
+
                 df_filtered = df.loc[mask_user].copy()
                 
                 if not df_filtered.empty:
+                    total_user_filtered = pd.to_numeric(df_filtered['Total'].astype(str).str.replace(',', ''), errors='coerce').fillna(0.0).sum()
+                    m_u1, m_u2 = st.columns(2)
+                    m_u1.metric("💰 Total Pengeluaran (Sesuai Filter)", f"Rp {total_user_filtered:,.0f}")
+                    m_u2.metric("📋 Jumlah Laporan", f"{len(df_filtered)} Laporan")
+                    st.write("")
+
                     for i, row in df_filtered.iterrows():
                         tgl_str = row['Tanggal'].strftime('%d/%m/%Y')
                         cust_name = row.get('Customer', 'Unknown')
@@ -673,8 +933,9 @@ if check_password():
                         lembur_marker = " 🟨 (Lembur)" if row.get('Is_Lembur', False) else ""
 
                         with st.expander(f"📅 {tgl_str} - {cust_name}{lembur_marker}"):
-                            status_bayar_user = row.iloc[13] if len(row) >= 14 else ""
-                            if status_bayar_user == "Sudah Dibayar Admin":
+                            status_bayar_user = str(row.iloc[13]) if len(row) >= 14 else ""
+                            is_paid_row = ('dibayar' in status_bayar_user.lower()) or ('lunas' in status_bayar_user.lower())
+                            if is_paid_row:
                                 st.success("💰 **Bon Sudah Dibayarkan oleh Admin**")
                             else:
                                 st.warning("⏳ **Status: Menunggu Pembayaran (Pending)**")
@@ -688,22 +949,24 @@ if check_password():
                                 display_link = str(raw_link)
 
                             if display_link:
-                                st.success(f"🔗 [Buka PDF: {label_hyperlink}]({display_link})")
+                                st.success(f"🔗 [{label_hyperlink}]({display_link})")
                             
                             st.divider()
                             
                             # FORM KHUSUS UNTUK UPDATE LINK GDrive (Anti Memory Crash)
-                            with st.form(key=f"form_link_update_{i}"):
-                                st.write("🔗 **Update Link GDrive (Label otomatis rapi):**")
-                                link_val = st.text_input("Paste Link PDF:", value=display_link, label_visibility="collapsed")
-                                btn_save_link = st.form_submit_button("💾 Simpan Link")
-                                
-                                if btn_save_link:
-                                    if update_gdrive_link(st.session_state.user_nama, int(row['original_row_index']), link_val, label_hyperlink):
-                                        st.toast("Link berhasil disimpan!", icon="✅")
-                                        st.rerun()
+                            if not is_paid_row:
+                                with st.form(key=f"form_link_update_{i}"):
+                                    st.write("🔗 **Update Link GDrive (Label otomatis rapi):**")
+                                    link_val = st.text_input("Paste Link PDF:", value=display_link, label_visibility="collapsed")
+                                    btn_save_link = st.form_submit_button("💾 Simpan Link")
+                                    
+                                    if btn_save_link:
+                                        if update_gdrive_link(st.session_state.user_nama, int(row['original_row_index']), link_val, label_hyperlink):
+                                            st.toast("Link berhasil disimpan!", icon="✅")
+                                            st.rerun()
 
-                            st.divider()
+                                st.divider()
+
                             list_kategori = {"Bensin": "Bensin", "Toll": "Toll", "Parkir": "Parkir", "Makan Teknisi": "Makan Teknisi", "Uang Makan": "Uang Makan", "Hotel": "Hotel", "Lain-lain": "Lain-lain"}
                             for label, kolom in list_kategori.items():
                                 values_cell = row.get(kolom, 0)
@@ -714,11 +977,11 @@ if check_password():
                             
                             st.subheader(f"Total: Rp {float(str(row.get('Total', 0)).replace(',', '')):,.0f}")
                             
-                            if status_bayar_user != "Sudah Dibayar Admin":
+                            if not is_paid_row:
                                 if st.button(f"🗑️ Hapus Laporan Ini", key=f"del_lap_{i}"):
                                     delete_user_row(st.session_state.user_nama, int(row['original_row_index']) - 1)
                                     st.success("Data berhasil dihapus!"); st.rerun()
                 else:
-                    st.info(f"Tidak ada laporan pada rentang tanggal {tgl_mulai_user.strftime('%d/%m/%Y')} hingga {tgl_akhir_user.strftime('%d/%m/%Y')}.")
+                    st.info(f"Tidak ada laporan pada filter tersebut ({tgl_mulai_user.strftime('%d/%m/%Y')} hingga {tgl_akhir_user.strftime('%d/%m/%Y')}).")
             else:
                 st.info("Belum ada data riwayat sama sekali.")
