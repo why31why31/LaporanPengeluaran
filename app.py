@@ -33,8 +33,11 @@ def set_background():
     bg_file = "bg_finpac.jpg"
     compact_css = """
         .block-container {
-            padding-top: 1.2rem !important;
+            padding-top: 3.5rem !important;
             padding-bottom: 1.5rem !important;
+        }
+        [data-testid="stSidebarContent"] {
+            padding-top: 2rem !important;
         }
         [data-testid="stVerticalBlock"] {
             gap: 0.35rem !important;
@@ -49,9 +52,9 @@ def set_background():
             margin-top: 0.35rem !important;
             margin-bottom: 0.35rem !important;
         }
-        h1 { font-size: 1.65rem !important; margin-bottom: 0.25rem !important; }
-        h2 { font-size: 1.35rem !important; margin-bottom: 0.2rem !important; }
-        h3 { font-size: 1.1rem !important; margin-bottom: 0.2rem !important; }
+        h1 { font-size: 1.65rem !important; margin-bottom: 0.35rem !important; line-height: 1.25 !important; }
+        h2 { font-size: 1.35rem !important; margin-bottom: 0.25rem !important; line-height: 1.25 !important; }
+        h3 { font-size: 1.1rem !important; margin-bottom: 0.2rem !important; line-height: 1.25 !important; }
     """
     if os.path.exists(bg_file):
         encoded_string = get_bg_encoded(bg_file)
@@ -64,11 +67,11 @@ def set_background():
                 background-position: center;
                 background-attachment: fixed;
             }}
-            .stForm {{ background-color: rgba(255, 255, 255, 0.95); border-radius: 10px; padding: 16px; }}
+            .stForm {{ background-color: rgba(255, 255, 255, 0.96); border-radius: 10px; padding: 16px; }}
             [data-testid="stTabs"] {{
-                background-color: rgba(255, 255, 255, 0.90);
+                background-color: rgba(255, 255, 255, 0.92);
                 border-radius: 10px;
-                padding: 10px 14px;
+                padding: 12px 16px;
             }}
             {compact_css}
             </style>
@@ -82,11 +85,11 @@ def set_background():
             .stApp {{
                 background: linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%);
             }}
-            .stForm {{ background-color: rgba(255, 255, 255, 0.9); border-radius: 10px; padding: 16px; }}
+            .stForm {{ background-color: rgba(255, 255, 255, 0.92); border-radius: 10px; padding: 16px; }}
             [data-testid="stTabs"] {{
-                background-color: rgba(255, 255, 255, 0.90);
+                background-color: rgba(255, 255, 255, 0.92);
                 border-radius: 10px;
-                padding: 10px 14px;
+                padding: 12px 16px;
             }}
             {compact_css}
             </style>
@@ -558,10 +561,10 @@ def check_password():
     if not st.session_state.password_correct:
         get_users_credentials.clear()
         creds_map = get_users_credentials()
-        st.markdown("<h1 style='text-align: center; color: #1f3a93;'>🔐 Akses Terkunci - PT. Finpac</h1>", unsafe_allow_html=True)
         col1, col2, col3 = st.columns([1, 2, 1])
         with col2:
-            with st.container():
+            with st.container(border=True):
+                st.markdown("<h2 style='text-align: center; color: #1f3a93;'>🔐 Akses Terkunci - PT. Finpac</h2>", unsafe_allow_html=True)
                 st.write("Silakan login untuk mengakses Sistem Laporan Pengeluaran.")
                 user_input = st.selectbox("Pilih Nama Anda:", [""] + list(creds_map.keys()))
                 pwd_input = st.text_input("Masukkan Password Anda:", type="password")
