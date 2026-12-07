@@ -55,6 +55,17 @@ def set_background():
         h1 { font-size: 1.65rem !important; margin-bottom: 0.35rem !important; line-height: 1.25 !important; }
         h2 { font-size: 1.35rem !important; margin-bottom: 0.25rem !important; line-height: 1.25 !important; }
         h3 { font-size: 1.1rem !important; margin-bottom: 0.2rem !important; line-height: 1.25 !important; }
+        .st-key-btn_simpan_status button {
+            background-color: #198754 !important;
+            color: #ffffff !important;
+            border: 1px solid #157347 !important;
+            font-weight: 600 !important;
+        }
+        .st-key-btn_simpan_status button:hover {
+            background-color: #157347 !important;
+            color: #ffffff !important;
+            border-color: #146c43 !important;
+        }
     """
     if os.path.exists(bg_file):
         encoded_string = get_bg_encoded(bg_file)
@@ -561,11 +572,13 @@ def check_password():
     if not st.session_state.password_correct:
         get_users_credentials.clear()
         creds_map = get_users_credentials()
-        col1, col2, col3 = st.columns([1, 2, 1])
+        st.write("")
+        st.write("")
+        col1, col2, col3 = st.columns([1, 1.4, 1])
         with col2:
             with st.container(border=True):
                 st.markdown("<h2 style='text-align: center; color: #1f3a93;'>🔐 Akses Terkunci - PT. Finpac</h2>", unsafe_allow_html=True)
-                st.write("Silakan login untuk mengakses Sistem Laporan Pengeluaran.")
+                st.markdown("<p style='text-align: center; margin-bottom: 0.6rem;'>Silakan login untuk mengakses Sistem Laporan Pengeluaran.</p>", unsafe_allow_html=True)
                 user_input = st.selectbox("Pilih Nama Anda:", [""] + list(creds_map.keys()))
                 pwd_input = st.text_input("Masukkan Password Anda:", type="password")
                 if st.button("Masuk", use_container_width=True):
@@ -677,7 +690,7 @@ if check_password():
                         
                         col_adm_b1, col_adm_b2, col_adm_b3 = st.columns(3)
                         with col_adm_b1:
-                            if st.button("Simpan Status", use_container_width=True):
+                            if st.button("Simpan Status", key="btn_simpan_status", use_container_width=True):
                                 perubahan_terjadi = False
                                 with st.spinner("Menyimpan status ke Google Sheets..."):
                                     for idx, row in edited_df.iterrows():
