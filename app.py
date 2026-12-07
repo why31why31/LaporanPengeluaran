@@ -692,8 +692,20 @@ if check_password():
 
                         with col_adm_b2:
                             df_csv = df_sheet[["Tanggal", "Teknisi", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total"]].copy()
+                            for col_name in ["Tanggal", "Teknisi", "Customer", "Keperluan"]:
+                                df_csv[col_name] = (
+                                    df_csv[col_name]
+                                    .astype(str)
+                                    .str.replace(r"[\r\n]+", " ", regex=True)
+                                    .str.strip()
+                                )
+                            for num_col in ["Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total"]:
+                                df_csv[num_col] = pd.to_numeric(
+                                    df_csv[num_col].astype(str).str.replace(",", "").str.strip(),
+                                    errors="coerce"
+                                ).fillna(0).astype("int64")
                             df_csv["Status Pembayaran"] = edited_df["Status Lunas"].apply(lambda x: "Lunas / Dibayar" if x else "Pending")
-                            csv_bytes = df_csv.to_csv(index=False).encode("utf-8")
+                            csv_bytes = df_csv.to_csv(index=False, sep=";").encode("utf-8-sig")
                             st.download_button(
                                 "📥 Download Excel (CSV)",
                                 data=csv_bytes,
