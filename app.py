@@ -32,19 +32,26 @@ def get_bg_encoded(bg_file):
 def set_background():
     bg_file = "bg_finpac.jpg"
     compact_css = """
+        .block-container {
+            padding-top: 1.2rem !important;
+            padding-bottom: 1.5rem !important;
+        }
         [data-testid="stVerticalBlock"] {
-            gap: 0.45rem !important;
+            gap: 0.35rem !important;
         }
         [data-testid="stHorizontalBlock"] {
-            gap: 0.6rem !important;
+            gap: 0.55rem !important;
         }
         .stSelectbox, .stDateInput, .stNumberInput, .stTextInput, .stTextArea, .stMultiSelect {
-            margin-bottom: 0.15rem !important;
+            margin-bottom: 0.1rem !important;
         }
         hr {
-            margin-top: 0.5rem !important;
-            margin-bottom: 0.5rem !important;
+            margin-top: 0.35rem !important;
+            margin-bottom: 0.35rem !important;
         }
+        h1 { font-size: 1.65rem !important; margin-bottom: 0.25rem !important; }
+        h2 { font-size: 1.35rem !important; margin-bottom: 0.2rem !important; }
+        h3 { font-size: 1.1rem !important; margin-bottom: 0.2rem !important; }
     """
     if os.path.exists(bg_file):
         encoded_string = get_bg_encoded(bg_file)
@@ -58,6 +65,11 @@ def set_background():
                 background-attachment: fixed;
             }}
             .stForm {{ background-color: rgba(255, 255, 255, 0.95); border-radius: 10px; padding: 16px; }}
+            [data-testid="stTabs"] {{
+                background-color: rgba(255, 255, 255, 0.90);
+                border-radius: 10px;
+                padding: 10px 14px;
+            }}
             {compact_css}
             </style>
             """,
@@ -71,6 +83,11 @@ def set_background():
                 background: linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%);
             }}
             .stForm {{ background-color: rgba(255, 255, 255, 0.9); border-radius: 10px; padding: 16px; }}
+            [data-testid="stTabs"] {{
+                background-color: rgba(255, 255, 255, 0.90);
+                border-radius: 10px;
+                padding: 10px 14px;
+            }}
             {compact_css}
             </style>
             """,
@@ -570,30 +587,25 @@ if check_password():
     is_asep = st.session_state.user_nama == "Asep Wahyu"
 
     if is_admin:
-        tabs = st.tabs(["👨‍💼 Tab Admin (Semua Tim)"])
+        tabs = st.tabs(["👨‍💼 Monitoring Admin"])
         
         with tabs[0]:
-            st.header("👨‍💼 Panel Monitoring Admin")
-            st.write("Pantau rincian biaya, konfirmasi pembayaran bon tim, dan hitung pengeluaran mingguan.")
+            st.header("👨‍💼 Monitoring Admin")
             
             list_tim = [""] + ["Semua Teknisi"] + [nama for nama in creds_map.keys() if nama != "Admin"]
-            target_user = st.selectbox("🎯 Pilih Nama Teknisi/User:", list_tim, index=0)
-            st.divider()
+            r1_c1, r1_c2, r1_c3 = st.columns([2, 1, 1])
+            target_user = r1_c1.selectbox("Teknisi / User", list_tim, index=0, key="sel_tek_admin")
+            tgl_mulai_admin = r1_c2.date_input("Dari Tanggal", datetime.now() - timedelta(days=30), key="d1_admin")
+            tgl_akhir_admin = r1_c3.date_input("Sampai Tanggal", datetime.now(), key="d2_admin")
+
+            r2_c1, r2_c2, r2_c3 = st.columns(3)
+            filter_cust_admin = r2_c1.selectbox("Customer", ["Semua Customer"] + CUSTOMER_LIST[:-1], key="f_cust_admin")
+            filter_mesin_admin = r2_c2.selectbox("Mesin", ["Semua Mesin"] + LIST_MESIN, key="f_mesin_admin")
+            filter_status_admin = r2_c3.selectbox("Status Bayar", ["Semua Status", "Belum Lunas (Pending)", "Lunas / Dibayar"], key="f_status_admin")
 
             if not target_user:
-                st.info("Silakan pilih nama teknisi terlebih dahulu.")
+                st.info("Pilih teknisi atau 'Semua Teknisi' untuk menampilkan data.")
             else:
-                st.write("📅 **Filter Tanggal Laporan**")
-                col_d1, col_d2 = st.columns(2)
-                tgl_mulai_admin = col_d1.date_input("Dari Tanggal", datetime.now() - timedelta(days=30), key="d1_admin")
-                tgl_akhir_admin = col_d2.date_input("Sampai Tanggal", datetime.now(), key="d2_admin")
-
-                st.write("🔍 **Filter Tambahan (Opsional)**")
-                col_f1, col_f2, col_f3 = st.columns(3)
-                filter_cust_admin = col_f1.selectbox("Pilih Customer", ["Semua Customer"] + CUSTOMER_LIST[:-1], key="f_cust_admin")
-                filter_mesin_admin = col_f2.selectbox("Pilih Mesin", ["Semua Mesin"] + LIST_MESIN, key="f_mesin_admin")
-                filter_status_admin = col_f3.selectbox("Status Pembayaran", ["Semua Status", "Belum Lunas (Pending)", "Lunas / Dibayar"], key="f_status_admin")
-
                 target_list = [nama for nama in creds_map.keys() if nama != "Admin"] if target_user == "Semua Teknisi" else [target_user]
                 df_list = []
                 for tek in target_list:
@@ -624,11 +636,7 @@ if check_password():
 
                     df_admin_filtered = df_admin.loc[mask_admin].copy()
                     
-                    st.subheader(f"📋 Spreadsheet Laporan: {target_user}")
-                    
                     if not df_admin_filtered.empty:
-                        st.caption("💡 Petunjuk: Kolom **Status Lunas** dikunci (freeze) di sebelah kiri saat digeser. Centang lalu klik Simpan.")
-                        
                         df_sheet = df_admin_filtered.copy()
                         df_sheet['Tanggal'] = df_sheet['Tanggal'].dt.strftime('%Y-%m-%d')
                         
@@ -658,7 +666,7 @@ if check_password():
                                     pinned=True
                                 ),
                                 "Link Dokumen": st.column_config.LinkColumn(
-                                    "📄 Link Dokumen", 
+                                    "Link Dokumen", 
                                     display_text="Buka Lampiran"
                                 )
                             }
@@ -666,7 +674,7 @@ if check_password():
                         
                         col_adm_b1, col_adm_b2, col_adm_b3 = st.columns(3)
                         with col_adm_b1:
-                            if st.button("💾 Simpan Perubahan Pembayaran", use_container_width=True):
+                            if st.button("Simpan Status", use_container_width=True):
                                 perubahan_terjadi = False
                                 with st.spinner("Menyimpan status ke Google Sheets..."):
                                     for idx, row in edited_df.iterrows():
@@ -681,10 +689,10 @@ if check_password():
                                             perubahan_terjadi = True
                                             
                                 if perubahan_terjadi:
-                                    st.success("✅ Semua status pembayaran berhasil diperbarui!")
+                                    st.success("Status pembayaran berhasil diperbarui.")
                                     st.rerun()
                                 else:
-                                    st.info("⚠️ Tidak ada perubahan status pembayaran yang perlu disimpan.")
+                                    st.info("Tidak ada perubahan status pembayaran.")
 
                         with col_adm_b2:
                             df_csv = df_sheet[["Tanggal", "Teknisi", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total"]].copy()
@@ -703,7 +711,7 @@ if check_password():
                             df_csv["Status Pembayaran"] = edited_df["Status Lunas"].apply(lambda x: "Lunas / Dibayar" if x else "Pending")
                             csv_bytes = df_csv.to_csv(index=False, sep=";").encode("utf-8-sig")
                             st.download_button(
-                                "📥 Download Excel (CSV)",
+                                "Download CSV",
                                 data=csv_bytes,
                                 file_name=f"Rekap_Finpac_{datetime.now().strftime('%Y%m%d')}.csv",
                                 mime="text/csv",
@@ -713,21 +721,20 @@ if check_password():
                         with col_adm_b3:
                             rekap_pdf_bytes = generate_admin_rekap_pdf(df_sheet, tgl_mulai_admin, tgl_akhir_admin, target_user)
                             st.download_button(
-                                "🖨️ Cetak PDF Rekap",
+                                "Cetak PDF",
                                 data=rekap_pdf_bytes,
                                 file_name=f"Rekap_PDF_Finpac_{datetime.now().strftime('%Y%m%d')}.pdf",
                                 mime="application/pdf",
                                 use_container_width=True,
                             )
                                 
-                        st.divider()
                         total_terpilih = df_admin_filtered['Total_Angka'].sum()
-                        st.metric(label=f"📊 Total Pengeluaran (Tabel Terpilih)", value=f"Rp {total_terpilih:,.0f}")
+                        st.metric(label="Total Pengeluaran", value=f"Rp {total_terpilih:,.0f}")
                     
                     else:
                         st.info("Tidak ada data laporan pada filter tersebut.")
                 else:
-                    st.info(f"Belum ada riwayat data laporan yang masuk dari {target_user}.")
+                    st.info(f"Belum ada riwayat data laporan untuk {target_user}.")
 
     else:
         tab_titles = ["📝 Input Laporan", "📊 Riwayat & Rincian"]
