@@ -981,6 +981,7 @@ if check_password():
                             rendered_pages = pdf_bytes_to_images(merged_bytes)
                             
                             st.session_state.preview_pages = rendered_pages
+                            st.session_state.preview_pdf_bytes = merged_bytes
                             st.session_state.preview_data = {
                                 "customer": customer, "tgl_iso": tgl_iso, "tgl_cetak": tgl_cetak, "nama_teknisi": nama_teknisi,
                                 "keperluan": keperluan, "dict_biaya": dict_biaya, "bensin": bensin, "toll": toll, "parkir": parkir,
@@ -1001,6 +1002,7 @@ if check_password():
                 
                 p = st.session_state.preview_data
                 rendered_pages = st.session_state.get("preview_pages", [])
+                pdf_ready_bytes = st.session_state.get("preview_pdf_bytes")
                 
                 with st.container(border=True):
                     if rendered_pages:
@@ -1024,35 +1026,54 @@ if check_password():
                             st.caption(f"📝 Keterangan Lain-lain: {p.get('ket_lain_lain')}")
                         st.markdown(f"### **TOTAL PENGELUARAN: Rp {p.get('total', 0):,.0f}**")
 
-                st.write("") 
-                col_conf1, col_conf2 = st.columns(2)
+                st.write("")
+                safe_cust_file = re.sub(r"[^A-Za-z0-9_-]+", "_", str(p.get("customer", "Laporan"))).strip("_") or "Laporan"
+                pdf_filename = f"Laporan_{safe_cust_file}_{p.get('tgl_iso', datetime.now().strftime('%Y-%m-%d'))}.pdf"
+
+                col_conf1, col_conf2, col_conf3 = st.columns(3)
                 
-                if col_conf1.button("✅ Data Benar, Simpan ke Database", use_container_width=True):
-                    with st.spinner("Mengunggah data..."):
-                        saved_ok = append_to_sheets(
-                            p['nama_teknisi'], 
-                            [p['tgl_iso'], p['customer'], p['nama_teknisi'], p['keperluan'], 
-                             p['bensin'], p['toll'], p['parkir'], p['makan_teknisi'], 
-                             p['uang_makan'], p['hotel'], p['lain_lain'], p['total'], "", ""], 
-                            p['is_lembur']
+                with col_conf1:
+                    if st.button("✅ Simpan ke Database", use_container_width=True):
+                        with st.spinner("Mengunggah data..."):
+                            saved_ok = append_to_sheets(
+                                p['nama_teknisi'], 
+                                [p['tgl_iso'], p['customer'], p['nama_teknisi'], p['keperluan'], 
+                                 p['bensin'], p['toll'], p['parkir'], p['makan_teknisi'], 
+                                 p['uang_makan'], p['hotel'], p['lain_lain'], p['total'], "", ""], 
+                                p['is_lembur']
+                            )
+                            if saved_ok:
+                                st.session_state.save_success_msg = f"✅ Data {p['customer']} Berhasil Disimpan ke Database!"
+                                if st.session_state.get('active_draft_id'):
+                                    st.session_state.draft_list = [
+                                        x for x in st.session_state.draft_list if x['draft_id'] != st.session_state['active_draft_id']
+                                    ]
+                                    st.session_state.pop('active_draft_id', None)
+
+                                st.session_state.pop('preview_data', None)
+                                st.session_state.pop('preview_pages', None)
+                                st.session_state.pop('preview_pdf_bytes', None)
+                                st.session_state.pop('saved_draft', None)
+                                st.rerun()
+
+                with col_conf2:
+                    if pdf_ready_bytes:
+                        st.download_button(
+                            "🖨️ Download / Print PDF",
+                            data=pdf_ready_bytes,
+                            file_name=pdf_filename,
+                            mime="application/pdf",
+                            use_container_width=True,
                         )
-                        if saved_ok:
-                            st.session_state.save_success_msg = f"✅ Data {p['customer']} Berhasil Disimpan ke Database!"
-                            if st.session_state.get('active_draft_id'):
-                                st.session_state.draft_list = [
-                                    x for x in st.session_state.draft_list if x['draft_id'] != st.session_state['active_draft_id']
-                                ]
-                                st.session_state.pop('active_draft_id', None)
+                    else:
+                        st.button("🖨️ Download / Print PDF", disabled=True, use_container_width=True)
 
-                            st.session_state.pop('preview_data', None)
-                            st.session_state.pop('preview_pages', None)
-                            st.session_state.pop('saved_draft', None)
-                            st.rerun()
-
-                if col_conf2.button("❌ Batal / Edit Kembali", use_container_width=True):
-                    st.session_state.pop('preview_data', None)
-                    st.session_state.pop('preview_pages', None)
-                    st.rerun()
+                with col_conf3:
+                    if st.button("❌ Batal / Edit Kembali", use_container_width=True):
+                        st.session_state.pop('preview_data', None)
+                        st.session_state.pop('preview_pages', None)
+                        st.session_state.pop('preview_pdf_bytes', None)
+                        st.rerun()
 
         # --- TAB 2: RIWAYAT MANDIRI (DENGAN FORM ANTI-MALLOC CRASH) ---
         with tabs[1]:
