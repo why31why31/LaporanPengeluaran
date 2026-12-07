@@ -627,7 +627,7 @@ if check_password():
                     st.subheader(f"📋 Spreadsheet Laporan: {target_user}")
                     
                     if not df_admin_filtered.empty:
-                        st.caption("💡 Petunjuk: Baris berwarna **Kuning** adalah tugas **Lembur**. Centang 'Status Lunas' lalu klik tombol Simpan.")
+                        st.caption("💡 Petunjuk: Kolom **Status Lunas** dikunci (freeze) di sebelah kiri saat digeser. Centang lalu klik Simpan.")
                         
                         df_sheet = df_admin_filtered.copy()
                         df_sheet['Tanggal'] = df_sheet['Tanggal'].dt.strftime('%Y-%m-%d')
@@ -644,27 +644,23 @@ if check_password():
                         df_sheet['Link Dokumen'] = cleaned_links
                         df_sheet['Status Lunas'] = df_sheet['Status Bayar'].astype(str).str.lower().apply(lambda s: ('dibayar' in s) or ('lunas' in s))
                         
-                        kolom_tampil = ["Status Lunas", "Tanggal", "Teknisi", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total", "Link Dokumen", "Is_Lembur"]
+                        kolom_tampil = ["Status Lunas", "Tanggal", "Teknisi", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total", "Link Dokumen"]
                         df_tampil = df_sheet[kolom_tampil]
                         
-                        def warnai_baris(row):
-                            if row.get('Is_Lembur', False):
-                                return ['background-color: #fff2cc'] * len(row)
-                            return [''] * len(row)
-                            
-                        styled_df = df_tampil.style.apply(warnai_baris, axis=1)
-                        
                         edited_df = st.data_editor(
-                            styled_df,
+                            df_tampil,
                             use_container_width=True,
                             hide_index=True,
                             disabled=["Tanggal", "Teknisi", "Customer", "Keperluan", "Bensin", "Toll", "Parkir", "Makan Teknisi", "Uang Makan", "Hotel", "Lain-lain", "Total", "Link Dokumen"],
                             column_config={
+                                "Status Lunas": st.column_config.CheckboxColumn(
+                                    "Status Lunas",
+                                    pinned=True
+                                ),
                                 "Link Dokumen": st.column_config.LinkColumn(
                                     "📄 Link Dokumen", 
                                     display_text="Buka Lampiran"
-                                ),
-                                "Is_Lembur": None 
+                                )
                             }
                         )
                         
